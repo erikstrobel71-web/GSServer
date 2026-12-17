@@ -401,7 +401,30 @@ namespace GS.Server.Alignment
 
         public void SaveAlignmentPoints(string filename)
         {
-            File.WriteAllText(filename, JsonConvert.SerializeObject(AlignmentPoints, Formatting.Indented));
+            if (string.IsNullOrWhiteSpace(filename))
+                throw new ArgumentException("An alignment points filename is required.", nameof(filename));
+
+            var fullPath = Path.GetFullPath(filename);
+            var directory = Path.GetDirectoryName(fullPath);
+            if (!string.IsNullOrEmpty(directory))
+                Directory.CreateDirectory(directory);
+
+            var tempPath = fullPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                var json = JsonConvert.SerializeObject(AlignmentPoints, Formatting.Indented);
+                File.WriteAllText(tempPath, json, new UTF8Encoding(false));
+
+                if (File.Exists(fullPath))
+                    File.Replace(tempPath, fullPath, null);
+                else
+                    File.Move(tempPath, fullPath);
+            }
+            finally
+            {
+                if (File.Exists(tempPath))
+                    File.Delete(tempPath);
+            }
         }
 
         public void SaveAlignmentPoints()
@@ -429,30 +452,33 @@ namespace GS.Server.Alignment
 
         public void LoadAlignmentPoints(string filename)
         {
-            AlignmentPoints.Clear();
+            if (string.IsNullOrWhiteSpace(filename))
+                throw new ArgumentException("An alignment points filename is required.", nameof(filename));
+
+            // Parse and validate the complete file before changing the live model.
+            AlignmentPointCollection loaded;
             using (var file = File.OpenText(filename))
             {
                 var serializer = new JsonSerializer();
-                try
-                {
-                    var loaded =
-                        (AlignmentPointCollection)serializer.Deserialize(file, typeof(AlignmentPointCollection));
-                    if (loaded != null)
-                    {
-                        foreach (var alignmentPoint in loaded)
-                        {
-                            AlignmentPoints.Add(alignmentPoint);
-                            _oneStarAdjustment = new CartesCoord(alignmentPoint.Delta);
-                        }
-                        SendToMatrix(); // Updates the cartesean values.
-                    }
-                }
-                catch (Exception ex)
-                {
-                    LogException(ex);
-                }
+                loaded = (AlignmentPointCollection)serializer.Deserialize(file, typeof(AlignmentPointCollection));
             }
 
+            if (loaded == null || loaded.Any(point => point == null))
+                throw new InvalidDataException("The alignment points file is empty or contains an invalid point.");
+
+            lock (_accessLock)
+            {
+                AlignmentPoints.Clear();
+                foreach (var alignmentPoint in loaded)
+                    AlignmentPoints.Add(alignmentPoint);
+
+                _oneStarAdjustment = AlignmentPoints.Any()
+                    ? new CartesCoord(AlignmentPoints[AlignmentPoints.Count - 1].Delta)
+                    : new CartesCoord(0d, 0d);
+
+                _threeStarEnabled = AlignmentPoints.Count >= 3;
+                SendToMatrix(); // Updates the cartesian values.
+            }
         }
 
         private void LoadAlignmentPoints()
