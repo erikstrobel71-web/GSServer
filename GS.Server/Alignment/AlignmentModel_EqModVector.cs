@@ -673,10 +673,10 @@ namespace GS.Server.Alignment
             switch (this.ThreePointAlgorithm)
             {
                 case ThreePointAlgorithmEnum.BestCentre:
-                    nearestPoints = EQ_Choose_3Points(pos);
+                    nearestPoints = EQ_Choose_3Points(pos, true);
                     break;
                 default:
-                    nearestPoints = EQ_ChooseNearest3Points(pos);
+                    nearestPoints = EQ_ChooseNearest3Points(pos, true);
                     break;
             }
 
@@ -1252,204 +1252,71 @@ namespace GS.Server.Alignment
         /// </summary>
         /// <param name="pos"></param>
         /// <returns>List of 3 points or an empty list</returns>
-        internal List<AlignmentPoint> EQ_Choose_3Points(CartesCoord pos)
+        internal List<AlignmentPoint> EQ_Choose_3Points(CartesCoord pos, bool synced = false)
         {
-            Dictionary<int, double> distances = new Dictionary<int, double>();
-            List<AlignmentPoint> results = new List<AlignmentPoint>();
-            // Adjust only if there are three alignment stars
-
-            if (AlignmentPoints.Count <= 3)
-            {
-                foreach (AlignmentPoint pt in this.AlignmentPoints)
-                {
-                    pt.SelectedForGoto = true;
-                    results.Add(pt);
-                }
-                return results.OrderBy(p => p.AlignTime).ToList();
-            }
-
-            // first find out the distances to the alignment stars
-            foreach (AlignmentPoint pt in this.AlignmentPoints)
-            {
-                pt.SelectedForGoto = false;
-                switch (this.ActivePoints)
-                {
-                    case ActivePointsEnum.All:
-                        // all points
-
-                        break;
-                    case ActivePointsEnum.PierSide:
-                        // only consider points on this side of the meridian
-                        if (pt.UnsyncedCartesian.y * pos.y < 0)
-                        {
-                            continue;
-                        }
-
-                        break;
-                    case ActivePointsEnum.LocalQuadrant:
-                        // local quadrant
-                        if (!GetQuadrant(pos).Equals(GetQuadrant(pt.UnsyncedCartesian)))
-                        {
-                            continue;
-                        }
-
-                        break;
-                }
-
-                // calculate cartesian disatnce
-                distances.Add(pt.Id, Math.Pow(pt.UnsyncedCartesian.x - pos.x, 2) + Math.Pow(pt.UnsyncedCartesian.y - pos.y, 2));
-            }
-
-            if (distances.Count < 3)
-            {
-                return results; // Empty list.
-            }
-
-            // now sort the distances so the closest stars are at the top
-            //Just use the nearest 50 stars (or max) - saves processing time
-            List<int> sortedIds = distances.OrderBy(d => d.Value).Select(d => d.Key).Take(this.NStarMaxCombinationCount).ToList();
-
-            var tmp1 = sortedIds.Count - 1;
-            var tmp2 = tmp1 - 1;
-
-            // iterate through all the triangles posible using the nearest alignment points
-            double minCentreDistance = double.MaxValue;
-            double centreDistance;
-            Coord triangleCentre;
-            for (int i = 0; i <= tmp2; i++)
-            {
-                var p1 = this.AlignmentPoints.First(pt => pt.Id == sortedIds[i]);
-                for (int j = i + 1; j < tmp1; j++)
-                {
-                    var p2 = this.AlignmentPoints.First(pt => pt.Id == sortedIds[j]);
-                    for (int k = (j + 1); k < sortedIds.Count; k++)
-                    {
-                        var p3 = this.AlignmentPoints.First(pt => pt.Id == sortedIds[k]);
-
-
-                        if (EQ_CheckPoint_in_Triangle(pos.x, pos.y,
-                            p1.UnsyncedCartesian.x, p1.UnsyncedCartesian.y,
-                            p2.UnsyncedCartesian.x, p2.UnsyncedCartesian.y,
-                            p3.UnsyncedCartesian.x, p3.UnsyncedCartesian.y))
-                        {
-                            // Compute for the center point
-                            triangleCentre = EQ_GetCenterPoint(p1.UnsyncedCartesian, p2.UnsyncedCartesian, p3.UnsyncedCartesian);
-                            // don't need full pythagoras - sum of squares is good enough
-                            centreDistance = Math.Pow(triangleCentre.x - pos.x, 2) + Math.Pow(triangleCentre.y - pos.y, 2);
-                            if (centreDistance < minCentreDistance)
-                            {
-                                results = new List<AlignmentPoint> { p3, p2, p1 };  // Reversed to match EQMOD sort order
-                                minCentreDistance = centreDistance;
-                            }
-                        }
-                    }
-                }
-            }
-            results.ForEach(p => p.SelectedForGoto = true);
-            return results.ToList();
-
+            return ChooseTriangle(pos, synced, true);
         }
 
-
-
-        /// <summary>
-        /// Returns the nearest 3 alignment points that form and enclosing triangle around a position.
-        /// </summary>
-        /// <param name="pos"></param>
-        /// <returns>List of 3 points or an empty list.</returns>
-        internal List<AlignmentPoint> EQ_ChooseNearest3Points(CartesCoord pos)
+        internal List<AlignmentPoint> EQ_ChooseNearest3Points(CartesCoord pos, bool synced = false)
         {
-            Dictionary<int, double> distances = new Dictionary<int, double>();
-            List<AlignmentPoint> results = new List<AlignmentPoint>();
-            // Adjust only if there are three alignment stars
+            return ChooseTriangle(pos, synced, false);
+        }
 
-            if (AlignmentPoints.Count <= 3)
+        // Reject triangles whose area is tiny compared with their longest edge squared.
+        // Both coordinate spaces must be invertible because the model maps in both directions.
+        private static bool WellConditioned(Coord a, Coord b, Coord c)
+        {
+            double abx = b.x - a.x, aby = b.y - a.y;
+            double acx = c.x - a.x, acy = c.y - a.y;
+            double bcx = c.x - b.x, bcy = c.y - b.y;
+            double scale = Math.Max(abx * abx + aby * aby,
+                Math.Max(acx * acx + acy * acy, bcx * bcx + bcy * bcy));
+            double area = Math.Abs(abx * acy - aby * acx);
+            return scale > 0 && !double.IsInfinity(scale) && !double.IsNaN(area)
+                && area > scale * 1e-6;
+        }
+
+        private List<AlignmentPoint> ChooseTriangle(CartesCoord pos, bool synced, bool bestCentre)
+        {
+            foreach (var point in AlignmentPoints) point.SelectedForGoto = false;
+            Func<AlignmentPoint, Coord> coordinate = p => synced ? p.SyncedCartesian : p.UnsyncedCartesian;
+            var candidates = AlignmentPoints.Where(p =>
             {
-                foreach (AlignmentPoint pt in this.AlignmentPoints)
-                {
-                    pt.SelectedForGoto = true;
-                    results.Add(pt);
-                }
-                return results.OrderBy(p => p.AlignTime).ToList();
-            }
-
-            // first find out the distances to the alignment stars
-            foreach (AlignmentPoint pt in this.AlignmentPoints)
+                Coord c = coordinate(p);
+                return ActivePoints == ActivePointsEnum.All ||
+                    (ActivePoints == ActivePointsEnum.PierSide && c.y * pos.y >= 0) ||
+                    (ActivePoints == ActivePointsEnum.LocalQuadrant && GetQuadrant(c) == GetQuadrant(pos));
+            }).OrderBy(p =>
             {
-                pt.SelectedForGoto = false;
-                switch (ActivePoints)
-                {
-                    case ActivePointsEnum.All:
-                        // all points
+                Coord c = coordinate(p);
+                return (c.x - pos.x) * (c.x - pos.x) + (c.y - pos.y) * (c.y - pos.y);
+            }).Take(NStarMaxCombinationCount).ToList();
 
-                        break;
-                    case ActivePointsEnum.PierSide:
-                        // only consider points on this side of the meridian
-                        if (pt.UnsyncedCartesian.y * pos.y < 0)
-                        {
-                            continue;
-                        }
-
-                        break;
-                    case ActivePointsEnum.LocalQuadrant:
-                        // local quadrant
-                        if (!GetQuadrant(pos).Equals(GetQuadrant(pt.UnsyncedCartesian)))
-                        {
-                            continue;
-                        }
-
-                        break;
-                }
-
-                // calculate cartesian distance
-                distances.Add(pt.Id, Math.Pow(pt.UnsyncedCartesian.x - pos.x, 2) + Math.Pow(pt.UnsyncedCartesian.y - pos.y, 2));
-            }
-
-            if (distances.Count < 3)
-            {
-                return results; // Empty list.
-            }
-
-            // now sort the distances so the closest stars are at the top
-            //Just use the nearest 50 stars (or max) - saves processing time
-            List<int> sortedIds = distances.OrderBy(d => d.Value).Select(d => d.Key).Take(this.NStarMaxCombinationCount).ToList();
-
-            var tmp1 = sortedIds.Count - 1;
-            var tmp2 = tmp1 - 1;
-            bool done = false;
-
-
-            // iterate through all the triangles possible using the nearest alignment points
-            for (int i = 0; i <= tmp2; i++)
-            {
-                var p1 = this.AlignmentPoints.First(pt => pt.Id == sortedIds[i]);
-                for (int j = i + 1; j < tmp1; j++)
-                {
-                    var p2 = this.AlignmentPoints.First(pt => pt.Id == sortedIds[j]);
-                    for (int k = (j + 1); k < sortedIds.Count; k++)
+            var result = new List<AlignmentPoint>();
+            double bestDistance = double.MaxValue;
+            for (int i = 0; i < candidates.Count - 2; i++)
+                for (int j = i + 1; j < candidates.Count - 1; j++)
+                    for (int k = j + 1; k < candidates.Count; k++)
                     {
-                        var p3 = this.AlignmentPoints.First(pt => pt.Id == sortedIds[k]);
-
-
-                        if (EQ_CheckPoint_in_Triangle(pos.x, pos.y,
-                            p1.UnsyncedCartesian.x, p1.UnsyncedCartesian.y,
-                            p2.UnsyncedCartesian.x, p2.UnsyncedCartesian.y,
-                            p3.UnsyncedCartesian.x, p3.UnsyncedCartesian.y))
+                        var p1 = candidates[i]; var p2 = candidates[j]; var p3 = candidates[k];
+                        if (!WellConditioned(p1.UnsyncedCartesian, p2.UnsyncedCartesian, p3.UnsyncedCartesian) ||
+                            !WellConditioned(p1.SyncedCartesian, p2.SyncedCartesian, p3.SyncedCartesian)) continue;
+                        Coord a = coordinate(p1), b = coordinate(p2), c = coordinate(p3);
+                        if (!EQ_CheckPoint_in_Triangle(pos.x, pos.y, a.x, a.y, b.x, b.y, c.x, c.y)) continue;
+                        double dx = (a.x + b.x + c.x) / 3 - pos.x;
+                        double dy = (a.y + b.y + c.y) / 3 - pos.y;
+                        double distance = dx * dx + dy * dy;
+                        if (distance >= bestDistance) continue;
+                        result = new List<AlignmentPoint> { p1, p2, p3 };
+                        bestDistance = distance;
+                        if (!bestCentre)
                         {
-                            results.Add(p1);
-                            results.Add(p2);
-                            results.Add(p3);
-                            done = true;
+                            result.ForEach(p => p.SelectedForGoto = true);
+                            return result;
                         }
-                        if (done) break;
                     }
-                    if (done) break;
-                }
-                if (done) break;
-            }
-            results.ForEach(p => p.SelectedForGoto = true);
-            return results.ToList();
-
+            result.ForEach(p => p.SelectedForGoto = true);
+            return result;
         }
 
 
