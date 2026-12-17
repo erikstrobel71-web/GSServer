@@ -4448,10 +4448,28 @@ namespace GS.Server.SkyTelescope
                         var internalRaDec = Transforms.CoordTypeToInternal(raDec[0], raDec[1]);
                         var skyTarget = Coordinate.RaDec2AltAz(internalRaDec.X, internalRaDec.Y, GetLocalSiderealTime(nextTime), SkySettings.Latitude);
                         Array.Reverse(skyTarget);
-                        skyTarget = GetSyncedAxes(skyTarget);
+                        // Alignment points are stored with Alt-Az azimuth in [-180, 180].
+                        // Normalize the predictor target to the same input convention before
+                        // applying the model; the corrected result is in physical mount axes.
+                        skyTarget[0] = Range.Range180(skyTarget[0]);
+                        // Keep the uncorrected predictor target so the alignment contribution can be
+                        // measured independently from ordinary Alt-Az tracking and position catch-up.
+                        var unalignedSkyTarget = (double[])skyTarget.Clone();
+                        skyTarget = GetSyncedAxes(skyTarget, allowAltAzTrackingCorrection: true);
                         var rawPositions = new[] { ConvertStepsToDegrees(steps[0], 0), ConvertStepsToDegrees(steps[1], 1) };
+                        var baseDelta = new[]
+                        {
+                            Range.Range180(unalignedSkyTarget[0] - rawPositions[0]),
+                            unalignedSkyTarget[1] - rawPositions[1]
+                        };
+                        var alignmentDelta = new[]
+                        {
+                            Range.Range180(skyTarget[0] - unalignedSkyTarget[0]),
+                            skyTarget[1] - unalignedSkyTarget[1]
+                        };
                         delta[0] = Range.Range180((skyTarget[0] - rawPositions[0]));
-                        delta[1] = Range.Range180((skyTarget[1] - rawPositions[1]));
+                        // Altitude is a linear physical axis (0..90 degrees), not a circular angle.
+                        delta[1] = skyTarget[1] - rawPositions[1];
                         const double milliSecond = 0.001;
                         _skyTrackingRate.X = delta[0] / (SkySettings.AltAzTrackingUpdateInterval * milliSecond);
                         _skyTrackingRate.Y = delta[1] / (SkySettings.AltAzTrackingUpdateInterval * milliSecond);
@@ -4463,7 +4481,7 @@ namespace GS.Server.SkyTelescope
                         Type = MonitorType.Data,
                             Method = MethodBase.GetCurrentMethod()?.Name,
                             Thread = Thread.CurrentThread.ManagedThreadId,
-                            Message = $"Ra:{internalRaDec.X}|Dec:{internalRaDec.Y}|Azimuth delta:{delta[0]}|Altitude delta:{delta[1]}"
+                            Message = $"Ra:{internalRaDec.X}|Dec:{internalRaDec.Y}|Base delta deg:{baseDelta[0]}/{baseDelta[1]}|Alignment contribution deg:{alignmentDelta[0]}/{alignmentDelta[1]}|Total delta deg:{delta[0]}/{delta[1]}|Tracking rate deg/s:{_skyTrackingRate.X}/{_skyTrackingRate.Y}"
                         };
                         MonitorLog.LogToMonitor(monitorItem);
                     }
@@ -8033,10 +8051,17 @@ namespace GS.Server.SkyTelescope
         /// Gets the alignment model corrected target (physical) axis positions for a given calculated axis position.
         /// </summary>
         /// <param name="unsynced"></param>
+        /// <param name="allowAltAzTrackingCorrection">
+        /// Allows the Alt-Az predictor to use the alignment model during normal tracking,
+        /// after the GoTo state has returned to SlewNone. This is intentionally opt-in so
+        /// other callers retain the existing GoTo-only state guard.
+        /// </param>
         /// <returns></returns>
-        public static double[] GetSyncedAxes(double[] unsynced)
+        public static double[] GetSyncedAxes(double[] unsynced, bool allowAltAzTrackingCorrection = false)
         {
-            if (AlignmentModel.IsAlignmentOn && SkyServer.SlewState == SlewType.SlewRaDec && !SkyServer.IsHome && !SkyServer.AtPark)
+            var isAlignmentContext = SkyServer.SlewState == SlewType.SlewRaDec ||
+                (allowAltAzTrackingCorrection && SkySettings.AlignmentMode == AlignmentModes.algAltAz);
+            if (AlignmentModel.IsAlignmentOn && isAlignmentContext && !SkyServer.IsHome && !SkyServer.AtPark)
             {
                 double[] synced = AlignmentModel.GetSyncedValue(unsynced);
                 var monitorItem = new MonitorEntry
@@ -8052,7 +8077,12 @@ namespace GS.Server.SkyTelescope
                 MonitorLog.LogToMonitor(monitorItem);
 
                 // For safety, check the difference is within the max unsynced/synched difference found in the alignment model.
-                var a = Math.Abs(unsynced[0] - synced[0]);
+                // Azimuth is a circular coordinate in Alt-Az mode. Compare the shortest
+                // angular distance so crossing the -180/180 boundary is not treated
+                // as a full-turn alignment error.
+                var a = SkySettings.AlignmentMode == AlignmentModes.algAltAz
+                    ? Math.Abs(Range.Range180(synced[0] - unsynced[0]))
+                    : Math.Abs(synced[0] - unsynced[0]);
                 var b = Math.Abs(unsynced[1] - synced[1]);
                 double[] maxDelta = AlignmentModel.MaxDelta;
                 if (Math.Abs(a) > maxDelta[0] * AlignmentModel.AlignmentWarningThreshold || Math.Abs(b) > maxDelta[1] * AlignmentModel.AlignmentWarningThreshold)

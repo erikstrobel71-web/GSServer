@@ -4,14 +4,15 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace AlignmentModelTests
 {
     [TestClass]
-    public class AlignmentDisabledTests
+    public class AlignmentAvailabilityTests
     {
         [TestMethod]
-        public void AlignmentCannotBeSwitchedOn()
+        public void AlignmentCanBeSwitchedOn()
         {
             AlignmentSettings.IsAlignmentOn = true;
 
-            Assert.IsFalse(AlignmentSettings.IsAlignmentOn);
+            Assert.IsTrue(AlignmentSettings.IsAvailable);
+            Assert.IsTrue(AlignmentSettings.IsAlignmentOn);
         }
     }
 }

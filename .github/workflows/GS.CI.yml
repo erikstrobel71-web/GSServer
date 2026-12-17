@@ -5,7 +5,7 @@ name: Main Workflow
 
 on:
   push:
-    branches: [ master ]
+    branches: [ master, 'experimental/alignment-recovery' ]
     tags: [ 'v*' ]
   pull_request:
     branches: [ master ]

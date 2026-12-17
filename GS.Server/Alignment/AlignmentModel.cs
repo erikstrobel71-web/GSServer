@@ -26,6 +26,7 @@ using System.Linq;
 using ASCOM.DeviceInterface;
 using GS.Server.SkyTelescope;
 using GS.Shared.Domain;
+using Range = GS.Principles.Range;
 
 namespace GS.Server.Alignment
 {
@@ -265,7 +266,9 @@ namespace GS.Server.Alignment
             {
                 if (AlignmentPoints.Any())
                 {
-                    double maxRa = Math.Abs(AlignmentPoints.Max(p => Math.Abs(p.Synced.RA - p.Unsynced.RA)));
+                    double maxRa = SkySettings.AlignmentMode == AlignmentModes.algAltAz
+                        ? AlignmentPoints.Max(p => Range.ShortestAngularDistance(p.Synced.RA, p.Unsynced.RA))
+                        : Math.Abs(AlignmentPoints.Max(p => Math.Abs(p.Synced.RA - p.Unsynced.RA)));
                     double maxDec = Math.Abs(AlignmentPoints.Max(p => Math.Abs(p.Synced.Dec - p.Unsynced.Dec)));
                     return new double[] { maxRa, maxDec };
                 }
@@ -305,9 +308,9 @@ namespace GS.Server.Alignment
 
         private readonly object _accessLock = new object();
 
-        private readonly string _configFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"EqmodNStarAlignment\Points.config");
+        private readonly string _configFile;
 
-        private readonly string _timeStampFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"EqmodNStarAlignment\TimeStamp.config");
+        private readonly string _timeStampFile;
 
         public CartesCoord EncoderMappingOffset { get; private set; } // Mapping from Mount unsynced positions to internal unsynced positions
 
@@ -320,7 +323,26 @@ namespace GS.Server.Alignment
 
         #region Constructor ...
         public AlignmentModel(double siteLatitude, double siteLongitude, double siteElevation)
+            : this(siteLatitude, siteLongitude, siteElevation,
+                   Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EqmodNStarAlignment", "Points.config"),
+                   Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EqmodNStarAlignment", "TimeStamp.config"))
         {
+        }
+
+        /// <summary>
+        /// Creates an alignment model with an explicit persistence location.
+        /// The overload also allows isolated persistence tests without touching the user profile.
+        /// </summary>
+        public AlignmentModel(double siteLatitude, double siteLongitude, double siteElevation,
+            string alignmentPointsFile, string timeStampFile)
+        {
+            if (string.IsNullOrWhiteSpace(alignmentPointsFile))
+                throw new ArgumentException("An alignment points file is required.", nameof(alignmentPointsFile));
+            if (string.IsNullOrWhiteSpace(timeStampFile))
+                throw new ArgumentException("A timestamp file is required.", nameof(timeStampFile));
+
+            _configFile = Path.GetFullPath(alignmentPointsFile);
+            _timeStampFile = Path.GetFullPath(timeStampFile);
             SiteLatitude = siteLatitude;
             SiteLongitude = siteLongitude;
             SiteElevation = siteElevation;
@@ -416,7 +438,42 @@ namespace GS.Server.Alignment
 
         public void SaveAlignmentPoints(string filename)
         {
-            File.WriteAllText(filename, JsonConvert.SerializeObject(AlignmentPoints, Formatting.Indented));
+            if (string.IsNullOrWhiteSpace(filename))
+            {
+                throw new ArgumentException("A file name is required.", nameof(filename));
+            }
+
+            var fullPath = Path.GetFullPath(filename);
+            var directory = Path.GetDirectoryName(fullPath);
+            if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            // Write beside the destination so the final rename stays on the same volume.
+            var temporaryFile = fullPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                var json = JsonConvert.SerializeObject(AlignmentPoints, Formatting.Indented);
+                File.WriteAllText(temporaryFile, json, new UTF8Encoding(false));
+
+                if (File.Exists(fullPath))
+                {
+                    // Replace is atomic on the target volume. If it fails, the old file remains.
+                    File.Replace(temporaryFile, fullPath, null);
+                }
+                else
+                {
+                    File.Move(temporaryFile, fullPath);
+                }
+            }
+            finally
+            {
+                if (File.Exists(temporaryFile))
+                {
+                    File.Delete(temporaryFile);
+                }
+            }
         }
 
         public void SaveAlignmentPoints()
@@ -444,30 +501,40 @@ namespace GS.Server.Alignment
 
         public void LoadAlignmentPoints(string filename)
         {
-            AlignmentPoints.Clear();
-            using (var file = File.OpenText(filename))
+            try
             {
-                var serializer = new JsonSerializer();
-                try
+                AlignmentPointCollection loaded;
+                using (var file = File.OpenText(filename))
                 {
-                    var loaded =
-                        (AlignmentPointCollection)serializer.Deserialize(file, typeof(AlignmentPointCollection));
-                    if (loaded != null)
-                    {
-                        foreach (var alignmentPoint in loaded)
-                        {
-                            AlignmentPoints.Add(alignmentPoint);
-                            _oneStarAdjustment = new CartesCoord(alignmentPoint.Delta);
-                        }
-                        SendToMatrix(); // Updates the cartesean values.
-                    }
+                    var serializer = new JsonSerializer();
+                    loaded = (AlignmentPointCollection)serializer.Deserialize(file, typeof(AlignmentPointCollection));
                 }
-                catch (Exception ex)
+
+                if (loaded == null || loaded.Any(point => point == null))
                 {
-                    LogException(ex);
+                    throw new JsonSerializationException("The alignment points file does not contain a valid point collection.");
+                }
+
+                // Do not touch the live model until the complete file has been read successfully.
+                lock (_accessLock)
+                {
+                    AlignmentPoints.Clear();
+                    foreach (var alignmentPoint in loaded)
+                    {
+                        AlignmentPoints.Add(alignmentPoint);
+                    }
+
+                    _oneStarAdjustment = AlignmentPoints.Any()
+                        ? new CartesCoord(AlignmentPoints[AlignmentPoints.Count - 1].Delta)
+                        : new CartesCoord(0d, 0d);
+                    SendToMatrix(); // Updates the cartesian values.
                 }
             }
-
+            catch (Exception ex)
+            {
+                // A failed read must never erase the currently usable in-memory model.
+                LogException(ex);
+            }
         }
 
         private void LoadAlignmentPoints()

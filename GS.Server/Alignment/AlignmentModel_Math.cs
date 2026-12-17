@@ -100,7 +100,7 @@ namespace GS.Server.Alignment
 
         private MapResult Delta_Map(CartesCoord original)
         {
-            AlignmentPoint nearestPoint = GetNearest(original);
+            AlignmentPoint nearestPoint = GetNearest(original, true);
             if (nearestPoint != null)
             {
 
@@ -138,7 +138,7 @@ namespace GS.Server.Alignment
         private MapResult DeltaReverse_Map(CartesCoord original)
         {
 
-            AlignmentPoint nearestPoint = GetNearest(original);
+            AlignmentPoint nearestPoint = GetNearest(original, false);
             if (nearestPoint != null)
             {
                 SelectedAlignmentPoint = nearestPoint;
@@ -301,50 +301,48 @@ namespace GS.Server.Alignment
         /// </summary>
         /// <param name="pos"></param>
         /// <returns></returns>
-        private AlignmentPoint GetNearest(CartesCoord pos)
+        private AlignmentPoint GetNearest(CartesCoord pos, bool synced = false)
         {
             Dictionary<int, double> distances = new Dictionary<int, double>();
 
             foreach (AlignmentPoint pt in this.AlignmentPoints)
             {
                 pt.SelectedForGoto = false;
+                Coord point = synced ? pt.SyncedCartesian : pt.UnsyncedCartesian;
                 switch (ActivePoints)
                 {
                     case ActivePointsEnum.All:
-                        // all points 
+                        // all points
                         break;
                     case ActivePointsEnum.PierSide:
-                        // only consider points on this side of the meridian 
-                        if (pt.UnsyncedCartesian.y * pos.y < 0)
+                        // only consider points on this side of the meridian
+                        if (point.y * pos.y < 0)
                         {
                             continue;
                         }
                         break;
                     case ActivePointsEnum.LocalQuadrant:
-                        // local quadrant 
-                        if (GetQuadrant(pos) != GetQuadrant(pt.UnsyncedCartesian))
+                        // local quadrant
+                        if (GetQuadrant(pos) != GetQuadrant(point))
                         {
                             continue;
                         }
                         break;
                 }
 
-                // calculate cartesian distance
-                distances.Add(pt.Id, Math.Pow(pt.UnsyncedCartesian.x - pos.x, 2) + Math.Pow(pt.UnsyncedCartesian.y - pos.y, 2));
+                // Compare positions in the same coordinate space.
+                distances.Add(pt.Id, Math.Pow(point.x - pos.x, 2) + Math.Pow(point.y - pos.y, 2));
             }
 
             if (distances.Count == 0)
             {
                 return null;
             }
-            else
-            {
-                int nearestId = distances.OrderBy(kvp => kvp.Value).Select(kvp => kvp.Key).First();
-                AlignmentPoint result = AlignmentPoints.First(pt => pt.Id == nearestId);
-                result.SelectedForGoto = true;
-                return result;
-            }
 
+            int nearestId = distances.OrderBy(kvp => kvp.Value).Select(kvp => kvp.Key).First();
+            AlignmentPoint result = AlignmentPoints.First(pt => pt.Id == nearestId);
+            result.SelectedForGoto = true;
+            return result;
         }
 
 

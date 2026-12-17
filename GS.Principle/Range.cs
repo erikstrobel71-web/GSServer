@@ -84,6 +84,68 @@ namespace GS.Principles
             return d;
         }
 
+        /// <summary>
+        /// Returns the absolute shortest angular distance between two azimuths in degrees.
+        /// </summary>
+        public static double ShortestAngularDistance(double first, double second)
+        {
+            return Math.Abs(Range180(first - second));
+        }
+
+        private static double NormalizeAngularValue(double value)
+        {
+            var normalized = value % 360.0;
+            if (normalized <= -180.0) normalized += 360.0;
+            if (normalized > 180.0) normalized -= 360.0;
+            return normalized;
+        }
+
+        /// <summary>
+        /// Moves an angular correction toward its desired value by no more than the
+        /// specified step, taking the shortest path across the -180/180 boundary.
+        /// </summary>
+        public static double LimitAngularCorrectionStep(double currentCorrection, double desiredCorrection, double maximumStep)
+        {
+            if (double.IsNaN(currentCorrection) || double.IsInfinity(currentCorrection))
+                throw new ArgumentOutOfRangeException(nameof(currentCorrection));
+            if (double.IsNaN(desiredCorrection) || double.IsInfinity(desiredCorrection))
+                throw new ArgumentOutOfRangeException(nameof(desiredCorrection));
+            if (double.IsNaN(maximumStep) || double.IsInfinity(maximumStep) || maximumStep < 0.0)
+                throw new ArgumentOutOfRangeException(nameof(maximumStep));
+
+            var rawDifference = desiredCorrection - currentCorrection;
+            if (double.IsNaN(rawDifference) || double.IsInfinity(rawDifference))
+                throw new ArgumentOutOfRangeException(nameof(desiredCorrection));
+
+            var difference = NormalizeAngularValue(rawDifference);
+            if (Math.Abs(difference) <= maximumStep)
+                return NormalizeAngularValue(desiredCorrection);
+
+            return NormalizeAngularValue(NormalizeAngularValue(currentCorrection) + Math.Sign(difference) * maximumStep);
+        }
+
+        /// <summary>
+        /// Moves a linear correction toward its desired value by no more than the
+        /// specified step. Intended for non-circular axes such as altitude correction.
+        /// </summary>
+        public static double LimitLinearCorrectionStep(double currentCorrection, double desiredCorrection, double maximumStep)
+        {
+            if (double.IsNaN(currentCorrection) || double.IsInfinity(currentCorrection))
+                throw new ArgumentOutOfRangeException(nameof(currentCorrection));
+            if (double.IsNaN(desiredCorrection) || double.IsInfinity(desiredCorrection))
+                throw new ArgumentOutOfRangeException(nameof(desiredCorrection));
+            if (double.IsNaN(maximumStep) || double.IsInfinity(maximumStep) || maximumStep < 0.0)
+                throw new ArgumentOutOfRangeException(nameof(maximumStep));
+
+            var difference = desiredCorrection - currentCorrection;
+            if (double.IsNaN(difference) || double.IsInfinity(difference))
+                throw new ArgumentOutOfRangeException(nameof(desiredCorrection));
+            if (Math.Abs(difference) <= maximumStep)
+                return desiredCorrection;
+
+            return currentCorrection + Math.Sign(difference) * maximumStep;
+        }
+
         public static double[] Range180(double[] d)
         {
             return new[] { Range180(d[0]), Range180(d[1]) };
