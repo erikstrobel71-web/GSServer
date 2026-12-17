@@ -9,6 +9,56 @@ namespace AlignmentModelTests
     public class AlignmentPersistenceTests
     {
         [TestMethod]
+        public void SaveAndLoadPreservesAlignmentPointData()
+        {
+            var directory = Path.Combine(Path.GetTempPath(), "GSServerAlignmentTests", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            var file = Path.Combine(directory, "points.config");
+
+            try
+            {
+                var syncTime = new DateTime(2026, 12, 17, 10, 30, 0, DateTimeKind.Utc);
+                var source = new AlignmentModel(0, 0, 0);
+                var point = new AlignmentPoint(
+                    new[] { 123.25, 45.5 },
+                    new[] { 124.25, 46.5 },
+                    syncTime)
+                {
+                    UnsyncedCartesian = new Coord { x = 1.25, y = 2.5 },
+                    SyncedCartesian = new Coord { x = 3.75, y = 4.5 }
+                };
+                source.AlignmentPoints.Add(point);
+
+                source.SaveAlignmentPoints(file);
+
+                var restored = new AlignmentModel(0, 0, 0);
+                restored.LoadAlignmentPoints(file);
+
+                Assert.AreEqual(1, restored.AlignmentPoints.Count);
+                var restoredPoint = restored.AlignmentPoints[0];
+                Assert.AreEqual(point.Id, restoredPoint.Id);
+                Assert.AreEqual(syncTime, restoredPoint.AlignTime);
+                Assert.AreEqual(123.25, restoredPoint.Unsynced.RA, 0.000001);
+                Assert.AreEqual(45.5, restoredPoint.Unsynced.Dec, 0.000001);
+                Assert.AreEqual(124.25, restoredPoint.Synced.RA, 0.000001);
+                Assert.AreEqual(46.5, restoredPoint.Synced.Dec, 0.000001);
+                Assert.AreEqual(1.25, restoredPoint.UnsyncedCartesian.x, 0.000001);
+                Assert.AreEqual(2.5, restoredPoint.UnsyncedCartesian.y, 0.000001);
+                Assert.AreEqual(3.75, restoredPoint.SyncedCartesian.x, 0.000001);
+                Assert.AreEqual(4.5, restoredPoint.SyncedCartesian.y, 0.000001);
+                Assert.AreEqual(2.5, restoredPoint.Delta.x, 0.000001);
+                Assert.AreEqual(2.0, restoredPoint.Delta.y, 0.000001);
+            }
+            finally
+            {
+                if (Directory.Exists(directory))
+                {
+                    Directory.Delete(directory, true);
+                }
+            }
+        }
+
+        [TestMethod]
         public void InvalidPointsFileDoesNotEraseCurrentInMemoryModel()
         {
             var directory = Path.Combine(Path.GetTempPath(), "GSServerAlignmentTests", Guid.NewGuid().ToString("N"));
