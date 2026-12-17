@@ -93,25 +93,45 @@ namespace GS.Principles
         }
 
         /// <summary>
-        /// Limits only the alignment contribution to a combined axis rate.
-        /// The non-alignment contribution is preserved as combinedRate - alignmentRate.
-        /// All rates and the limit are expressed in the same angular units per second.
+        /// Moves an angular correction toward its desired value by no more than the
+        /// specified step, taking the shortest path across the -180/180 boundary.
         /// </summary>
-        public static double LimitAlignmentContribution(double combinedRate, double alignmentRate, double maximumAbsoluteAlignmentRate)
+        public static double LimitAngularCorrectionStep(double currentCorrection, double desiredCorrection, double maximumStep)
         {
-            if (double.IsNaN(combinedRate) || double.IsInfinity(combinedRate))
-                throw new ArgumentOutOfRangeException(nameof(combinedRate));
-            if (double.IsNaN(alignmentRate) || double.IsInfinity(alignmentRate))
-                throw new ArgumentOutOfRangeException(nameof(alignmentRate));
-            if (double.IsNaN(maximumAbsoluteAlignmentRate) || double.IsInfinity(maximumAbsoluteAlignmentRate) || maximumAbsoluteAlignmentRate <= 0.0)
-                throw new ArgumentOutOfRangeException(nameof(maximumAbsoluteAlignmentRate));
+            if (double.IsNaN(currentCorrection) || double.IsInfinity(currentCorrection))
+                throw new ArgumentOutOfRangeException(nameof(currentCorrection));
+            if (double.IsNaN(desiredCorrection) || double.IsInfinity(desiredCorrection))
+                throw new ArgumentOutOfRangeException(nameof(desiredCorrection));
+            if (double.IsNaN(maximumStep) || double.IsInfinity(maximumStep) || maximumStep < 0.0)
+                throw new ArgumentOutOfRangeException(nameof(maximumStep));
 
-            if (Math.Abs(alignmentRate) <= maximumAbsoluteAlignmentRate)
-                return combinedRate;
+            var difference = Range180(desiredCorrection - currentCorrection);
+            if (Math.Abs(difference) <= maximumStep)
+                return Range180(desiredCorrection);
 
-            var nonAlignmentRate = combinedRate - alignmentRate;
-            var limitedAlignmentRate = Math.Sign(alignmentRate) * maximumAbsoluteAlignmentRate;
-            return nonAlignmentRate + limitedAlignmentRate;
+            return Range180(currentCorrection + Math.Sign(difference) * maximumStep);
+        }
+
+        /// <summary>
+        /// Moves a linear correction toward its desired value by no more than the
+        /// specified step. Intended for non-circular axes such as altitude correction.
+        /// </summary>
+        public static double LimitLinearCorrectionStep(double currentCorrection, double desiredCorrection, double maximumStep)
+        {
+            if (double.IsNaN(currentCorrection) || double.IsInfinity(currentCorrection))
+                throw new ArgumentOutOfRangeException(nameof(currentCorrection));
+            if (double.IsNaN(desiredCorrection) || double.IsInfinity(desiredCorrection))
+                throw new ArgumentOutOfRangeException(nameof(desiredCorrection));
+            if (double.IsNaN(maximumStep) || double.IsInfinity(maximumStep) || maximumStep < 0.0)
+                throw new ArgumentOutOfRangeException(nameof(maximumStep));
+
+            var difference = desiredCorrection - currentCorrection;
+            if (double.IsNaN(difference) || double.IsInfinity(difference))
+                throw new ArgumentOutOfRangeException(nameof(desiredCorrection));
+            if (Math.Abs(difference) <= maximumStep)
+                return desiredCorrection;
+
+            return currentCorrection + Math.Sign(difference) * maximumStep;
         }
 
         public static double[] Range180(double[] d)
