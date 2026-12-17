@@ -119,5 +119,47 @@ namespace AlignmentModelTests
                 }
             }
         }
+
+        [TestMethod]
+        public void SyncPointIsAutomaticallySavedAndRestoredOnConnect()
+        {
+            var directory = Path.Combine(Path.GetTempPath(), "GSServerAlignmentTests", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            var pointsFile = Path.Combine(directory, "points.config");
+            var timeStampFile = Path.Combine(directory, "timestamp.config");
+
+            try
+            {
+                var syncTime = new DateTime(2026, 12, 17, 10, 30, 0, DateTimeKind.Utc);
+                var model = new AlignmentModel(0, 0, 0, pointsFile, timeStampFile);
+
+                var syncAccepted = model.SyncToRaDec(
+                    new[] { 123.25, 45.5 },
+                    new[] { 124.25, 46.5 },
+                    syncTime);
+
+                Assert.IsTrue(syncAccepted, "The sync point should be accepted by the alignment model.");
+                Assert.AreEqual(1, model.AlignmentPoints.Count);
+                Assert.IsTrue(File.Exists(pointsFile), "A sync point must trigger automatic persistence.");
+
+                var restored = new AlignmentModel(0, 0, 0, pointsFile, timeStampFile);
+                restored.Connect(0, 0, new long[] { 360000, 360000 }, false);
+
+                Assert.AreEqual(1, restored.AlignmentPoints.Count,
+                    "Connect must restore the automatically saved sync point.");
+                Assert.AreEqual(syncTime, restored.AlignmentPoints[0].AlignTime);
+                Assert.AreEqual(123.25, restored.AlignmentPoints[0].Unsynced.RA, 0.000001);
+                Assert.AreEqual(45.5, restored.AlignmentPoints[0].Unsynced.Dec, 0.000001);
+                Assert.AreEqual(124.25, restored.AlignmentPoints[0].Synced.RA, 0.000001);
+                Assert.AreEqual(46.5, restored.AlignmentPoints[0].Synced.Dec, 0.000001);
+            }
+            finally
+            {
+                if (Directory.Exists(directory))
+                {
+                    Directory.Delete(directory, true);
+                }
+            }
+        }
     }
 }
