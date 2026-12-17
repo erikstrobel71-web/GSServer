@@ -1227,18 +1227,20 @@ namespace GS.Server.Alignment
             double alt = (((pos.y - ScaleCenter[1]) / StepsPerRev[1]) * 180d) - 90d;
 
 
-            double[] axes = Axes.AzAltToAxesXy(new [] { az, alt });
+            // In Alt-Az mode the alignment model works in the app's continuous
+            // azimuth/altitude coordinates. The final result is therefore exactly
+            // (az, alt); resolving an alternate hardware position here would be
+            // discarded and could consume the pending "flip on next goto" state.
+            if (SkySettings.AlignmentMode == AlignmentModes.algAltAz)
+            {
+                return new AxisPosition(az, alt);
+            }
 
+            double[] axes = Axes.AzAltToAxesXy(new[] { az, alt });
             AxisPosition result = Axes.AxesAppToMount(new AxisPosition(axes[0], axes[1]));
             if (pos.weightsUp)
             {
                 result = Axes.GetAltAxisPosition(result);
-            }
-
-            if (SkySettings.AlignmentMode == AlignmentModes.algAltAz)
-            {
-                result.RA = az;
-                result.Dec = alt;
             }
 
             return result;
