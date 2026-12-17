@@ -1,4 +1,3 @@
-using ASCOM.DeviceInterface;
 using GS.Server.Alignment;
 using GS.Server.SkyTelescope;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
