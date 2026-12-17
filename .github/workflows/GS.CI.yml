@@ -92,6 +92,9 @@ jobs:
         env: 
            Configuration: ${{ matrix.configuration }}
 
+      - name: Restore alignment test packages
+        run: msbuild AlignmentModelTests\AlignmentModelTests.csproj /t:Restore /p:RestorePackagesConfig=true
+
       - name: Build alignment tests
         run: msbuild AlignmentModelTests\AlignmentModelTests.csproj /t:Build /p:Configuration=$env:Configuration
         env:
