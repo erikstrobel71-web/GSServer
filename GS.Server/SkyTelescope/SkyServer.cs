@@ -4452,8 +4452,21 @@ namespace GS.Server.SkyTelescope
                         // Normalize the predictor target to the same input convention before
                         // applying the model; the corrected result is in physical mount axes.
                         skyTarget[0] = Range.Range180(skyTarget[0]);
+                        // Keep the uncorrected predictor target so the alignment contribution can be
+                        // measured independently from ordinary Alt-Az tracking and position catch-up.
+                        var unalignedSkyTarget = (double[])skyTarget.Clone();
                         skyTarget = GetSyncedAxes(skyTarget, allowAltAzTrackingCorrection: true);
                         var rawPositions = new[] { ConvertStepsToDegrees(steps[0], 0), ConvertStepsToDegrees(steps[1], 1) };
+                        var baseDelta = new[]
+                        {
+                            Range.Range180(unalignedSkyTarget[0] - rawPositions[0]),
+                            unalignedSkyTarget[1] - rawPositions[1]
+                        };
+                        var alignmentDelta = new[]
+                        {
+                            Range.Range180(skyTarget[0] - unalignedSkyTarget[0]),
+                            skyTarget[1] - unalignedSkyTarget[1]
+                        };
                         delta[0] = Range.Range180((skyTarget[0] - rawPositions[0]));
                         delta[1] = Range.Range180((skyTarget[1] - rawPositions[1]));
                         const double milliSecond = 0.001;
@@ -4467,7 +4480,7 @@ namespace GS.Server.SkyTelescope
                         Type = MonitorType.Data,
                             Method = MethodBase.GetCurrentMethod()?.Name,
                             Thread = Thread.CurrentThread.ManagedThreadId,
-                            Message = $"Ra:{internalRaDec.X}|Dec:{internalRaDec.Y}|Azimuth delta:{delta[0]}|Altitude delta:{delta[1]}"
+                            Message = $"Ra:{internalRaDec.X}|Dec:{internalRaDec.Y}|Base delta deg:{baseDelta[0]}/{baseDelta[1]}|Alignment contribution deg:{alignmentDelta[0]}/{alignmentDelta[1]}|Total delta deg:{delta[0]}/{delta[1]}|Tracking rate deg/s:{_skyTrackingRate.X}/{_skyTrackingRate.Y}"
                         };
                         MonitorLog.LogToMonitor(monitorItem);
                     }
