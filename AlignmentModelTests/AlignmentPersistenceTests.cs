@@ -22,23 +22,29 @@ namespace AlignmentModelTests
                 var syncTime = new DateTime(2025, 7, 15, 21, 30, 0, DateTimeKind.Utc);
 
                 var model = CreateModel(pointsFile, timestampFile);
+                // Three nearly collinear early points are a useful regression case:
+                // they must be persisted even if their initial triangle is unsuitable for a matrix.
                 Assert.IsTrue(model.SyncToRaDec(
-                    new[] { 123.25d, 45.5d },
-                    new[] { 124.25d, 46.5d },
-                    syncTime));
+                    new[] { 10d, 20d }, new[] { 11d, 20d }, syncTime));
+                Assert.IsTrue(File.Exists(pointsFile), "The first sync point should be written automatically.");
 
-                Assert.IsTrue(File.Exists(pointsFile), "A sync point should be written automatically.");
-                Assert.AreEqual(1, model.AlignmentPoints.Count);
+                Assert.IsTrue(model.SyncToRaDec(
+                    new[] { 15d, 20d }, new[] { 16d, 20d }, syncTime.AddMinutes(1)));
+                Assert.IsTrue(model.SyncToRaDec(
+                    new[] { 20d, 20d }, new[] { 21d, 20d }, syncTime.AddMinutes(2)));
+
+                Assert.AreEqual(3, model.AlignmentPoints.Count);
 
                 var reloaded = CreateModel(pointsFile, timestampFile);
                 reloaded.Connect(0d, 0d, new long[] { 360000, 360000 }, false);
 
-                Assert.AreEqual(1, reloaded.AlignmentPoints.Count);
+                Assert.AreEqual(3, reloaded.AlignmentPoints.Count);
                 Assert.AreEqual(syncTime, reloaded.AlignmentPoints[0].AlignTime);
-                Assert.AreEqual(123.25d, reloaded.AlignmentPoints[0].Unsynced.RA, 0.000001d);
-                Assert.AreEqual(45.5d, reloaded.AlignmentPoints[0].Unsynced.Dec, 0.000001d);
-                Assert.AreEqual(124.25d, reloaded.AlignmentPoints[0].Synced.RA, 0.000001d);
-                Assert.AreEqual(46.5d, reloaded.AlignmentPoints[0].Synced.Dec, 0.000001d);
+                Assert.AreEqual(10d, reloaded.AlignmentPoints[0].Unsynced.RA, 0.000001d);
+                Assert.AreEqual(20d, reloaded.AlignmentPoints[0].Unsynced.Dec, 0.000001d);
+                Assert.AreEqual(11d, reloaded.AlignmentPoints[0].Synced.RA, 0.000001d);
+                Assert.AreEqual(20d, reloaded.AlignmentPoints[0].Synced.Dec, 0.000001d);
+                Assert.AreEqual(20d, reloaded.AlignmentPoints[2].Unsynced.RA, 0.000001d);
             });
         }
 
