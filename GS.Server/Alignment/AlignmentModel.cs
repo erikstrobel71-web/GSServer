@@ -324,8 +324,8 @@ namespace GS.Server.Alignment
         #region Constructor ...
         public AlignmentModel(double siteLatitude, double siteLongitude, double siteElevation)
             : this(siteLatitude, siteLongitude, siteElevation,
-                   Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"EqmodNStarAlignment\\Points.config"),
-                   Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"EqmodNStarAlignment\\TimeStamp.config"))
+                   Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EqmodNStarAlignment", "Points.config"),
+                   Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EqmodNStarAlignment", "TimeStamp.config"))
         {
         }
 
