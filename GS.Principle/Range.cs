@@ -84,6 +84,14 @@ namespace GS.Principles
             return d;
         }
 
+        /// <summary>
+        /// Returns the absolute shortest angular distance between two azimuths in degrees.
+        /// </summary>
+        public static double ShortestAngularDistance(double first, double second)
+        {
+            return Math.Abs(Range180(first - second));
+        }
+
         public static double[] Range180(double[] d)
         {
             return new[] { Range180(d[0]), Range180(d[1]) };
