@@ -471,29 +471,37 @@ namespace GS.Server.Alignment
             if (string.IsNullOrWhiteSpace(filename))
                 throw new ArgumentException("An alignment points filename is required.", nameof(filename));
 
-            // Parse and validate the complete file before changing the live model.
-            AlignmentPointCollection loaded;
-            using (var file = File.OpenText(filename))
+            try
             {
-                var serializer = new JsonSerializer();
-                loaded = (AlignmentPointCollection)serializer.Deserialize(file, typeof(AlignmentPointCollection));
+                // Parse and validate the complete file before changing the live model.
+                AlignmentPointCollection loaded;
+                using (var file = File.OpenText(filename))
+                {
+                    var serializer = new JsonSerializer();
+                    loaded = (AlignmentPointCollection)serializer.Deserialize(file, typeof(AlignmentPointCollection));
+                }
+
+                if (loaded == null || loaded.Any(point => point == null))
+                    throw new InvalidDataException("The alignment points file is empty or contains an invalid point.");
+
+                lock (_accessLock)
+                {
+                    AlignmentPoints.Clear();
+                    foreach (var alignmentPoint in loaded)
+                        AlignmentPoints.Add(alignmentPoint);
+
+                    _oneStarAdjustment = AlignmentPoints.Any()
+                        ? new CartesCoord(AlignmentPoints[AlignmentPoints.Count - 1].Delta)
+                        : new CartesCoord(0d, 0d);
+
+                    _threeStarEnabled = AlignmentPoints.Count >= 3;
+                    SendToMatrix(); // Updates the cartesian values.
+                }
             }
-
-            if (loaded == null || loaded.Any(point => point == null))
-                throw new InvalidDataException("The alignment points file is empty or contains an invalid point.");
-
-            lock (_accessLock)
+            catch (Exception ex)
             {
-                AlignmentPoints.Clear();
-                foreach (var alignmentPoint in loaded)
-                    AlignmentPoints.Add(alignmentPoint);
-
-                _oneStarAdjustment = AlignmentPoints.Any()
-                    ? new CartesCoord(AlignmentPoints[AlignmentPoints.Count - 1].Delta)
-                    : new CartesCoord(0d, 0d);
-
-                _threeStarEnabled = AlignmentPoints.Count >= 3;
-                SendToMatrix(); // Updates the cartesian values.
+                // Keep the historical non-throwing API, but never destroy the live model on a bad file.
+                LogException(ex);
             }
         }
 
