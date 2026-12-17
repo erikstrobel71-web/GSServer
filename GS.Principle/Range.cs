@@ -105,7 +105,11 @@ namespace GS.Principles
             if (double.IsNaN(maximumStep) || double.IsInfinity(maximumStep) || maximumStep < 0.0)
                 throw new ArgumentOutOfRangeException(nameof(maximumStep));
 
-            var difference = Range180(desiredCorrection - currentCorrection);
+            var rawDifference = desiredCorrection - currentCorrection;
+            if (double.IsNaN(rawDifference) || double.IsInfinity(rawDifference))
+                throw new ArgumentOutOfRangeException(nameof(desiredCorrection));
+
+            var difference = Range180(rawDifference);
             if (Math.Abs(difference) <= maximumStep)
                 return Range180(desiredCorrection);
 
