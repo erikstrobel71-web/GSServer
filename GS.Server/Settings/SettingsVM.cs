@@ -136,9 +136,8 @@ namespace GS.Server.Settings
                     Settings.SkyWatcher = true;
                     PecShow = SkyServer.PecShow;
                     
-                    // Turn off alignment for now
-                    Settings.AlignmentTabVisible = false; // todo alignment not working
-                    AlignmentSettings.IsAlignmentOn = false; // todo alignment not working
+                    // Preserve the user's saved alignment visibility and enabled state.
+                    // Alignment availability is controlled by AlignmentSettings and mount mode.
 
                 }
             }
