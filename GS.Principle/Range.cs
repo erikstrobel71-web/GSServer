@@ -92,6 +92,14 @@ namespace GS.Principles
             return Math.Abs(Range180(first - second));
         }
 
+        private static double NormalizeAngularValue(double value)
+        {
+            var normalized = value % 360.0;
+            if (normalized <= -180.0) normalized += 360.0;
+            if (normalized > 180.0) normalized -= 360.0;
+            return normalized;
+        }
+
         /// <summary>
         /// Moves an angular correction toward its desired value by no more than the
         /// specified step, taking the shortest path across the -180/180 boundary.
@@ -109,11 +117,11 @@ namespace GS.Principles
             if (double.IsNaN(rawDifference) || double.IsInfinity(rawDifference))
                 throw new ArgumentOutOfRangeException(nameof(desiredCorrection));
 
-            var difference = Range180(rawDifference);
+            var difference = NormalizeAngularValue(rawDifference);
             if (Math.Abs(difference) <= maximumStep)
-                return Range180(desiredCorrection);
+                return NormalizeAngularValue(desiredCorrection);
 
-            return Range180(currentCorrection + Math.Sign(difference) * maximumStep);
+            return NormalizeAngularValue(NormalizeAngularValue(currentCorrection) + Math.Sign(difference) * maximumStep);
         }
 
         /// <summary>
