@@ -246,6 +246,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="AlignmentDisabledTests.cs" />
+    <Compile Include="AlignmentPersistenceTests.cs" />
     <Compile Include="AltAzWraparoundTests.cs" />
     <Compile Include="MountClockTests.cs" />
     <Compile Include="SerialResyncTests.cs" />
