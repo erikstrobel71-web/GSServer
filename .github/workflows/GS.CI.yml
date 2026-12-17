@@ -92,6 +92,16 @@ jobs:
         env: 
            Configuration: ${{ matrix.configuration }}
 
+      - name: Build alignment tests
+        run: msbuild AlignmentModelTests\AlignmentModelTests.csproj /t:Build /p:Configuration=$env:Configuration
+        env:
+           Configuration: ${{ matrix.configuration }}
+
+      - name: Run alignment tests
+        run: dotnet test AlignmentModelTests\AlignmentModelTests.csproj --no-build --no-restore --configuration $env:Configuration --logger "trx;LogFileName=alignment-tests.trx"
+        env:
+           Configuration: ${{ matrix.configuration }}
+
    # - name: Upload a Build Artifact
     #  uses: actions/upload-artifact@v1
     #  with: 
