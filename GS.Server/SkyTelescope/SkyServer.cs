@@ -4448,7 +4448,7 @@ namespace GS.Server.SkyTelescope
                         var internalRaDec = Transforms.CoordTypeToInternal(raDec[0], raDec[1]);
                         var skyTarget = Coordinate.RaDec2AltAz(internalRaDec.X, internalRaDec.Y, GetLocalSiderealTime(nextTime), SkySettings.Latitude);
                         Array.Reverse(skyTarget);
-                        skyTarget = GetSyncedAxes(skyTarget);
+                        skyTarget = GetSyncedAxes(skyTarget, allowAltAzTrackingCorrection: true);
                         var rawPositions = new[] { ConvertStepsToDegrees(steps[0], 0), ConvertStepsToDegrees(steps[1], 1) };
                         delta[0] = Range.Range180((skyTarget[0] - rawPositions[0]));
                         delta[1] = Range.Range180((skyTarget[1] - rawPositions[1]));
@@ -8033,10 +8033,17 @@ namespace GS.Server.SkyTelescope
         /// Gets the alignment model corrected target (physical) axis positions for a given calculated axis position.
         /// </summary>
         /// <param name="unsynced"></param>
+        /// <param name="allowAltAzTrackingCorrection">
+        /// Allows the Alt-Az predictor to use the alignment model during normal tracking,
+        /// after the GoTo state has returned to SlewNone. This is intentionally opt-in so
+        /// other callers retain the existing GoTo-only state guard.
+        /// </param>
         /// <returns></returns>
-        public static double[] GetSyncedAxes(double[] unsynced)
+        public static double[] GetSyncedAxes(double[] unsynced, bool allowAltAzTrackingCorrection = false)
         {
-            if (AlignmentModel.IsAlignmentOn && SkyServer.SlewState == SlewType.SlewRaDec && !SkyServer.IsHome && !SkyServer.AtPark)
+            var isAlignmentContext = SkyServer.SlewState == SlewType.SlewRaDec ||
+                (allowAltAzTrackingCorrection && SkySettings.AlignmentMode == AlignmentModes.algAltAz);
+            if (AlignmentModel.IsAlignmentOn && isAlignmentContext && !SkyServer.IsHome && !SkyServer.AtPark)
             {
                 double[] synced = AlignmentModel.GetSyncedValue(unsynced);
                 var monitorItem = new MonitorEntry
