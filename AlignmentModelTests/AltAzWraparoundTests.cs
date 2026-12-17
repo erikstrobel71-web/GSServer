@@ -36,9 +36,22 @@ namespace AlignmentModelTests
         [TestMethod]
         public void AlignmentRateLimitRejectsInvalidInputs()
         {
-            Assert.ThrowsException<System.ArgumentOutOfRangeException>(() => Range.LimitAlignmentContribution(double.NaN, 0.0, 0.2));
-            Assert.ThrowsException<System.ArgumentOutOfRangeException>(() => Range.LimitAlignmentContribution(0.1, double.PositiveInfinity, 0.2));
-            Assert.ThrowsException<System.ArgumentOutOfRangeException>(() => Range.LimitAlignmentContribution(0.1, 0.3, 0.0));
+            AssertThrowsArgumentOutOfRange(() => Range.LimitAlignmentContribution(double.NaN, 0.0, 0.2));
+            AssertThrowsArgumentOutOfRange(() => Range.LimitAlignmentContribution(0.1, double.PositiveInfinity, 0.2));
+            AssertThrowsArgumentOutOfRange(() => Range.LimitAlignmentContribution(0.1, 0.3, 0.0));
+        }
+
+        private static void AssertThrowsArgumentOutOfRange(System.Action action)
+        {
+            try
+            {
+                action();
+                Assert.Fail("Expected ArgumentOutOfRangeException was not thrown.");
+            }
+            catch (System.ArgumentOutOfRangeException)
+            {
+                // Expected exception.
+            }
         }
     }
 }
