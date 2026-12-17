@@ -454,7 +454,7 @@ namespace GS.Server.Settings
 
         public bool AlignmentTabVisible
         {
-            get => SkySettings.AlignmentMode != AlignmentModes.algAltAz && Settings.AlignmentTabVisible;
+            get => Settings.AlignmentTabVisible;
             set
             {
                 Settings.AlignmentTabVisible = value;
@@ -465,11 +465,11 @@ namespace GS.Server.Settings
 
         public bool AlignmentOptionEnabled
         {
-            get => (SkySettings.AlignmentMode != AlignmentModes.algAltAz);
+            get => true;
             set
             {
                 _sleepMode1 = value;
-                Settings.AlignmentTabVisible = (SkySettings.AlignmentMode != AlignmentModes.algAltAz);
+                Settings.AlignmentTabVisible = value;
                 _mainWindowVm.UpdateTabViewModel("Alignment");
                 OnPropertyChanged();
             }
