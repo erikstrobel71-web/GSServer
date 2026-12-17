@@ -4448,6 +4448,10 @@ namespace GS.Server.SkyTelescope
                         var internalRaDec = Transforms.CoordTypeToInternal(raDec[0], raDec[1]);
                         var skyTarget = Coordinate.RaDec2AltAz(internalRaDec.X, internalRaDec.Y, GetLocalSiderealTime(nextTime), SkySettings.Latitude);
                         Array.Reverse(skyTarget);
+                        // Alignment points are stored with Alt-Az azimuth in [-180, 180].
+                        // Normalize the predictor target to the same input convention before
+                        // applying the model; the corrected result is in physical mount axes.
+                        skyTarget[0] = Range.Range180(skyTarget[0]);
                         skyTarget = GetSyncedAxes(skyTarget, allowAltAzTrackingCorrection: true);
                         var rawPositions = new[] { ConvertStepsToDegrees(steps[0], 0), ConvertStepsToDegrees(steps[1], 1) };
                         delta[0] = Range.Range180((skyTarget[0] - rawPositions[0]));
