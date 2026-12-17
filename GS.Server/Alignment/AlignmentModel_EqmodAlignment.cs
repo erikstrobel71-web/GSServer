@@ -54,27 +54,9 @@ namespace GS.Server.Alignment
 
         public void SendToMatrix()
         {
-            if (AlignmentPoints.Count < 3)
-            {
-                return;
-            }
-            ActivateMatrix();
-        }
-
-        private void ActivateMatrix()
-        {
-            _threeStarEnabled = false;
-            if (AlignmentPoints.Count >= 3)
-            {
-
-                _ = EQ_AssembleMatrix_Taki(0, 0,
-                    AlignmentPoints[0].UnsyncedCartesian, AlignmentPoints[1].UnsyncedCartesian, AlignmentPoints[2].UnsyncedCartesian,
-                    AlignmentPoints[0].SyncedCartesian, AlignmentPoints[1].SyncedCartesian, AlignmentPoints[2].SyncedCartesian);
-                _ = EQ_AssembleMatrix_Affine(0, 0,
-                    AlignmentPoints[0].SyncedCartesian, AlignmentPoints[1].SyncedCartesian, AlignmentPoints[2].SyncedCartesian,
-                    AlignmentPoints[0].UnsyncedCartesian, AlignmentPoints[1].UnsyncedCartesian, AlignmentPoints[2].UnsyncedCartesian);
-                _threeStarEnabled = true;
-            }
+            // Matrix selection and assembly happen for each mapped position.
+            // A degenerate first triple must not prevent a new sync point from being saved.
+            _threeStarEnabled = AlignmentPoints.Count >= 3;
         }
         // /pec /showalignment
     }
