@@ -8063,7 +8063,12 @@ namespace GS.Server.SkyTelescope
                 MonitorLog.LogToMonitor(monitorItem);
 
                 // For safety, check the difference is within the max unsynced/synched difference found in the alignment model.
-                var a = Math.Abs(unsynced[0] - synced[0]);
+                // Azimuth is a circular coordinate in Alt-Az mode. Compare the shortest
+                // angular distance so crossing the -180/180 boundary is not treated
+                // as a full-turn alignment error.
+                var a = SkySettings.AlignmentMode == AlignmentModes.algAltAz
+                    ? Math.Abs(Range.Range180(synced[0] - unsynced[0]))
+                    : Math.Abs(synced[0] - unsynced[0]);
                 var b = Math.Abs(unsynced[1] - synced[1]);
                 double[] maxDelta = AlignmentModel.MaxDelta;
                 if (Math.Abs(a) > maxDelta[0] * AlignmentModel.AlignmentWarningThreshold || Math.Abs(b) > maxDelta[1] * AlignmentModel.AlignmentWarningThreshold)
