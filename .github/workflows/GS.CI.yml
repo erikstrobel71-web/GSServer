@@ -40,7 +40,7 @@ name: Main Workflow
 
 on:
   push:
-    branches: [ master ]
+    branches: [ master, mid-2025/alignment-persistence ]
   pull_request:
     branches: [ master ]
   schedule:
