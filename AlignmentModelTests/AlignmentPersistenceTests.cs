@@ -48,6 +48,39 @@ namespace AlignmentModelTests
             });
         }
 
+
+        [TestMethod]
+        public void ReloadedModelCanRunTheSamePointingCalculation()
+        {
+            WithTemporaryDirectory(directory =>
+            {
+                var pointsFile = Path.Combine(directory, "Points.config");
+                var timestampFile = Path.Combine(directory, "TimeStamp.config");
+                var syncTime = new DateTime(2025, 7, 15, 21, 30, 0, DateTimeKind.Utc);
+                var original = CreateModel(pointsFile, timestampFile);
+
+                // A well-spread triangle plus a fourth point gives the matrix routine
+                // usable geometry without changing the historical calculation itself.
+                Assert.IsTrue(original.SyncToRaDec(new[] { 10d, 20d }, new[] { 10.8d, 20.4d }, syncTime));
+                Assert.IsTrue(original.SyncToRaDec(new[] { 20d, 20d }, new[] { 20.8d, 20.4d }, syncTime.AddMinutes(1)));
+                Assert.IsTrue(original.SyncToRaDec(new[] { 15d, 30d }, new[] { 15.8d, 30.4d }, syncTime.AddMinutes(2)));
+                Assert.IsTrue(original.SyncToRaDec(new[] { 25d, 28d }, new[] { 25.8d, 28.4d }, syncTime.AddMinutes(3)));
+
+                var query = new AxisPosition(15d, 24d);
+                var expected = original.GetSyncedValue(query);
+
+                var reloaded = CreateModel(pointsFile, timestampFile);
+                reloaded.Connect(0d, 0d, new long[] { 360000, 360000 }, false);
+                Assert.AreEqual(4, reloaded.AlignmentPoints.Count);
+
+                var actual = reloaded.GetSyncedValue(query);
+                Assert.AreEqual(expected.RA, actual.RA, 0.000001d,
+                    "The reloaded model must produce the same RA-axis correction as the in-memory model.");
+                Assert.AreEqual(expected.Dec, actual.Dec, 0.000001d,
+                    "The reloaded model must produce the same Dec-axis correction as the in-memory model.");
+            });
+        }
+
         [TestMethod]
         public void InvalidPointsFileDoesNotEraseCurrentInMemoryModel()
         {
