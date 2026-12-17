@@ -26,6 +26,7 @@ using System.Linq;
 using ASCOM.DeviceInterface;
 using GS.Server.SkyTelescope;
 using GS.Shared.Domain;
+using Range = GS.Principles.Range;
 
 namespace GS.Server.Alignment
 {
