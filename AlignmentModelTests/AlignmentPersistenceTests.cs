@@ -63,16 +63,11 @@ namespace AlignmentModelTests
                     DateTime.UtcNow));
                 File.WriteAllText(pointsFile, "{ this is not valid JSON");
 
-                try
-                {
-                    model.LoadAlignmentPoints(pointsFile);
-                    Assert.Fail("Loading malformed JSON should fail.");
-                }
-                catch (Exception)
-                {
-                    Assert.AreEqual(1, model.AlignmentPoints.Count);
-                    Assert.AreEqual(123.25d, model.AlignmentPoints[0].Unsynced.RA, 0.000001d);
-                }
+                model.LoadAlignmentPoints(pointsFile);
+
+                // The legacy API logs load errors instead of throwing, but the live model must survive.
+                Assert.AreEqual(1, model.AlignmentPoints.Count);
+                Assert.AreEqual(123.25d, model.AlignmentPoints[0].Unsynced.RA, 0.000001d);
             });
         }
 
