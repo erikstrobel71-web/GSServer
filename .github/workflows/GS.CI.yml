@@ -105,9 +105,20 @@ jobs:
         env:
            Configuration: ${{ matrix.configuration }}
 
-   # - name: Upload a Build Artifact
-    #  uses: actions/upload-artifact@v1
-    #  with: 
-    #    name: GSServerBundle
-    #    # A file, directory or wildcard pattern that describes what to upload
-    #    path: "./Builds/Release"
+      - name: Package Release build
+        if: matrix.configuration == 'Release'
+        shell: powershell
+        run: |
+          if (!(Test-Path ".\\Builds\\Release\\GS.Server.exe")) {
+            throw "Release output missing GS.Server.exe; refusing to publish an incomplete package."
+          }
+          Compress-Archive -Path ".\\Builds\\Release\\*" -DestinationPath ".\\GSServer-1.1.0.2-AltAzAlignment-TestBuild.zip" -Force
+
+      - name: Upload Release build artifact
+        if: matrix.configuration == 'Release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: GSServer-1.1.0.2-AltAzAlignment-TestBuild
+          path: GSServer-1.1.0.2-AltAzAlignment-TestBuild.zip
+          if-no-files-found: error
+          retention-days: 30
