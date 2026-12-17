@@ -27,6 +27,37 @@ namespace AlignmentModelTests
             Assert.AreEqual(-0.3, Range.LimitAlignmentContribution(-0.5, -0.4, 0.2), 1e-12);
         }
 
+
+        [TestMethod]
+        public void AlignmentRateLimitPreservesBaseRateAcrossPositiveAzimuthWraparound()
+        {
+            const double intervalSeconds = 2.0;
+            double totalDelta = Range.Range180(-178.5 - 179.5);
+            double alignmentDelta = Range.Range180(-178.5 - -179.5);
+
+            double limitedRate = Range.LimitAlignmentContribution(
+                totalDelta / intervalSeconds,
+                alignmentDelta / intervalSeconds,
+                0.25);
+
+            Assert.AreEqual(0.75, limitedRate, 1e-12);
+        }
+
+        [TestMethod]
+        public void AlignmentRateLimitPreservesBaseRateAcrossNegativeAzimuthWraparound()
+        {
+            const double intervalSeconds = 2.0;
+            double totalDelta = Range.Range180(178.5 - -179.5);
+            double alignmentDelta = Range.Range180(178.5 - 179.5);
+
+            double limitedRate = Range.LimitAlignmentContribution(
+                totalDelta / intervalSeconds,
+                alignmentDelta / intervalSeconds,
+                0.25);
+
+            Assert.AreEqual(-0.75, limitedRate, 1e-12);
+        }
+
         [TestMethod]
         public void AlignmentRateLimitLeavesZeroContributionUnchanged()
         {
