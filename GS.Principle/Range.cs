@@ -92,6 +92,28 @@ namespace GS.Principles
             return Math.Abs(Range180(first - second));
         }
 
+        /// <summary>
+        /// Limits only the alignment contribution to a combined axis rate.
+        /// The non-alignment contribution is preserved as combinedRate - alignmentRate.
+        /// All rates and the limit are expressed in the same angular units per second.
+        /// </summary>
+        public static double LimitAlignmentContribution(double combinedRate, double alignmentRate, double maximumAbsoluteAlignmentRate)
+        {
+            if (double.IsNaN(combinedRate) || double.IsInfinity(combinedRate))
+                throw new ArgumentOutOfRangeException(nameof(combinedRate));
+            if (double.IsNaN(alignmentRate) || double.IsInfinity(alignmentRate))
+                throw new ArgumentOutOfRangeException(nameof(alignmentRate));
+            if (double.IsNaN(maximumAbsoluteAlignmentRate) || double.IsInfinity(maximumAbsoluteAlignmentRate) || maximumAbsoluteAlignmentRate <= 0.0)
+                throw new ArgumentOutOfRangeException(nameof(maximumAbsoluteAlignmentRate));
+
+            if (Math.Abs(alignmentRate) <= maximumAbsoluteAlignmentRate)
+                return combinedRate;
+
+            var nonAlignmentRate = combinedRate - alignmentRate;
+            var limitedAlignmentRate = Math.Sign(alignmentRate) * maximumAbsoluteAlignmentRate;
+            return nonAlignmentRate + limitedAlignmentRate;
+        }
+
         public static double[] Range180(double[] d)
         {
             return new[] { Range180(d[0]), Range180(d[1]) };
