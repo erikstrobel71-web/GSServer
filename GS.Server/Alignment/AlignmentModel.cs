@@ -308,9 +308,9 @@ namespace GS.Server.Alignment
 
         private readonly object _accessLock = new object();
 
-        private readonly string _configFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"EqmodNStarAlignment\Points.config");
+        private readonly string _configFile;
 
-        private readonly string _timeStampFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"EqmodNStarAlignment\TimeStamp.config");
+        private readonly string _timeStampFile;
 
         public CartesCoord EncoderMappingOffset { get; private set; } // Mapping from Mount unsynced positions to internal unsynced positions
 
@@ -323,7 +323,26 @@ namespace GS.Server.Alignment
 
         #region Constructor ...
         public AlignmentModel(double siteLatitude, double siteLongitude, double siteElevation)
+            : this(siteLatitude, siteLongitude, siteElevation,
+                   Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"EqmodNStarAlignment\\Points.config"),
+                   Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"EqmodNStarAlignment\\TimeStamp.config"))
         {
+        }
+
+        /// <summary>
+        /// Creates an alignment model with an explicit persistence location.
+        /// The overload also allows isolated persistence tests without touching the user profile.
+        /// </summary>
+        public AlignmentModel(double siteLatitude, double siteLongitude, double siteElevation,
+            string alignmentPointsFile, string timeStampFile)
+        {
+            if (string.IsNullOrWhiteSpace(alignmentPointsFile))
+                throw new ArgumentException("An alignment points file is required.", nameof(alignmentPointsFile));
+            if (string.IsNullOrWhiteSpace(timeStampFile))
+                throw new ArgumentException("A timestamp file is required.", nameof(timeStampFile));
+
+            _configFile = Path.GetFullPath(alignmentPointsFile);
+            _timeStampFile = Path.GetFullPath(timeStampFile);
             SiteLatitude = siteLatitude;
             SiteLongitude = siteLongitude;
             SiteElevation = siteElevation;
