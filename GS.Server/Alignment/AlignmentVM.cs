@@ -94,7 +94,7 @@ namespace GS.Server.Alignment
 
         public bool IsAlignmentOn
         {
-            get => SkySettings.AlignmentMode != AlignmentModes.algAltAz && AlignmentSettings.IsAlignmentOn;
+            get => AlignmentSettings.IsAlignmentOn;
             set
             {
                 AlignmentSettings.IsAlignmentOn = value;
