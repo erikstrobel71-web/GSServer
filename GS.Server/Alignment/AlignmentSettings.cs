@@ -35,10 +35,11 @@ namespace GS.Server.Alignment
 
         #region Properties
         /// <summary>
-        /// Alignment is not available in GSS. While false the model can't be switched on, is not connected
-        /// to the mount and the Alignment tab is not shown, whatever the saved settings say.
+        /// Enables the existing N-star alignment model for this private development build.
+        /// Keep this feature isolated until the alignment regression tests pass on a simulator
+        /// and the resulting build has been verified with a physical mount.
         /// </summary>
-        public static readonly bool IsAvailable = false;
+        public static readonly bool IsAvailable = true;
 
         private static bool _isAlignmentOn;
         public static bool IsAlignmentOn
