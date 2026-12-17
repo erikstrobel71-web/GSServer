@@ -1,6 +1,7 @@
 ﻿using GS.Server.Alignment;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.IO;
 using System.Reflection;
 using GS.Server.SkyTelescope;
 
@@ -17,11 +18,19 @@ namespace AlignmentModelTests
         private const double DoubleDelta = 0.0001;
 
         private AlignmentModel _alignmentModel;
+        private string _testDirectory;
 
         [TestInitialize]
         public void Initialize()
         {
-            _alignmentModel = new AlignmentModel(SiteLatitude, SiteLongitude, SiteElevation);
+            _testDirectory = Path.Combine(Path.GetTempPath(), "GSSAlignmentModelTests", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(_testDirectory);
+            _alignmentModel = new AlignmentModel(
+                SiteLatitude,
+                SiteLongitude,
+                SiteElevation,
+                Path.Combine(_testDirectory, "Points.config"),
+                Path.Combine(_testDirectory, "TimeStamp.config"));
             _alignmentModel.Connect(RaHome, DecHome, SkyServer.StepsPerRevolution);
         }
 
@@ -29,8 +38,8 @@ namespace AlignmentModelTests
         [TestCleanup]
         public void Cleanup()
         {
-            _alignmentModel.SaveAlignmentPoints();
-            _alignmentModel.SaveAlignmentPoints("c:\\temp\\points.GssPointModel");
+            if (Directory.Exists(_testDirectory))
+                Directory.Delete(_testDirectory, true);
         }
 
         [DataRow(1, 63.7072912837969, 130.765779672163, -6362574.26365272, -5669178.81281457, 64.8118388623703, 130.054634580634, -6394088.34382722, -5740971.42865165, "2023-02-18T22:14:10.2711916+00:00")]
