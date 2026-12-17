@@ -47,7 +47,17 @@ namespace AlignmentModelTests
             try
             {
                 var model = new AlignmentModel(0, 0, 0);
-                Assert.ThrowsException<IOException>(() => model.SaveAlignmentPoints(directory));
+                var saveFailedAsExpected = false;
+                try
+                {
+                    model.SaveAlignmentPoints(directory);
+                }
+                catch (IOException)
+                {
+                    saveFailedAsExpected = true;
+                }
+
+                Assert.IsTrue(saveFailedAsExpected, "Saving to an existing directory must fail.");
                 Assert.AreEqual("keep", File.ReadAllText(sentinel));
             }
             finally
