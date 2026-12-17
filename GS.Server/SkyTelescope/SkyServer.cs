@@ -4468,7 +4468,8 @@ namespace GS.Server.SkyTelescope
                             skyTarget[1] - unalignedSkyTarget[1]
                         };
                         delta[0] = Range.Range180((skyTarget[0] - rawPositions[0]));
-                        delta[1] = Range.Range180((skyTarget[1] - rawPositions[1]));
+                        // Altitude is a linear physical axis (0..90 degrees), not a circular angle.
+                        delta[1] = skyTarget[1] - rawPositions[1];
                         const double milliSecond = 0.001;
                         _skyTrackingRate.X = delta[0] / (SkySettings.AltAzTrackingUpdateInterval * milliSecond);
                         _skyTrackingRate.Y = delta[1] / (SkySettings.AltAzTrackingUpdateInterval * milliSecond);
