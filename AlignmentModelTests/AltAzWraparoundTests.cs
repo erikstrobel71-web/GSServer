@@ -55,6 +55,7 @@ namespace AlignmentModelTests
             AssertThrowsArgumentOutOfRange(() => Range.LimitAngularCorrectionStep(double.NaN, 0.0, 0.2));
             AssertThrowsArgumentOutOfRange(() => Range.LimitAngularCorrectionStep(0.0, double.PositiveInfinity, 0.2));
             AssertThrowsArgumentOutOfRange(() => Range.LimitAngularCorrectionStep(0.0, 0.2, -0.1));
+            AssertThrowsArgumentOutOfRange(() => Range.LimitAngularCorrectionStep(double.MaxValue, -double.MaxValue, 0.2));
             AssertThrowsArgumentOutOfRange(() => Range.LimitLinearCorrectionStep(double.NaN, 0.0, 0.2));
             AssertThrowsArgumentOutOfRange(() => Range.LimitLinearCorrectionStep(0.0, double.PositiveInfinity, 0.2));
             AssertThrowsArgumentOutOfRange(() => Range.LimitLinearCorrectionStep(0.0, 0.2, -0.1));
