@@ -1,3 +1,4 @@
+using System;
 using GS.Server.Alignment;
 using GS.Server.SkyTelescope;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -11,10 +12,15 @@ namespace AlignmentModelTests
         [TestMethod]
         public void MaxDeltaUsesShortestAzimuthAcrossWraparound()
         {
-            var originalMode = SkySettings.AlignmentMode;
+            // Access AlignmentMode through reflection so this legacy test project
+            // does not need a direct compile-time reference to ASCOM.DeviceInterfaces.
+            var alignmentMode = typeof(SkySettings).GetProperty("AlignmentMode");
+            var originalMode = alignmentMode.GetValue(null, null);
             try
             {
-                SkySettings.AlignmentMode = AlignmentModes.algAltAz;
+                var altAzMode = Enum.Parse(alignmentMode.PropertyType, "algAltAz");
+                alignmentMode.SetValue(null, altAzMode, null);
+
                 var model = new AlignmentModel(0, 0, 0);
                 model.AlignmentPoints.Add(new AlignmentPoint
                 {
@@ -26,7 +32,7 @@ namespace AlignmentModelTests
             }
             finally
             {
-                SkySettings.AlignmentMode = originalMode;
+                alignmentMode.SetValue(null, originalMode, null);
             }
         }
     }
