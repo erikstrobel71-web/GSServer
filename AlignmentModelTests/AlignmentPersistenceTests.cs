@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using GS.Server.Alignment;
+using GS.Shared.Domain;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace AlignmentModelTests
