@@ -93,7 +93,7 @@ jobs:
            Configuration: ${{ matrix.configuration }}
 
       - name: Restore alignment test packages
-        run: msbuild AlignmentModelTests\AlignmentModelTests.csproj /t:Restore /p:RestorePackagesConfig=true
+        run: nuget restore AlignmentModelTests\packages.config -PackagesDirectory packages
 
       - name: Build alignment tests
         run: msbuild AlignmentModelTests\AlignmentModelTests.csproj /t:Build /p:Configuration=$env:Configuration
