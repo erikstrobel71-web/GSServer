@@ -265,7 +265,9 @@ namespace GS.Server.Alignment
             {
                 if (AlignmentPoints.Any())
                 {
-                    double maxRa = Math.Abs(AlignmentPoints.Max(p => Math.Abs(p.Synced.RA - p.Unsynced.RA)));
+                    double maxRa = SkySettings.AlignmentMode == AlignmentModes.algAltAz
+                        ? AlignmentPoints.Max(p => Math.Abs(Range.Range180(p.Synced.RA - p.Unsynced.RA)))
+                        : Math.Abs(AlignmentPoints.Max(p => Math.Abs(p.Synced.RA - p.Unsynced.RA)));
                     double maxDec = Math.Abs(AlignmentPoints.Max(p => Math.Abs(p.Synced.Dec - p.Unsynced.Dec)));
                     return new double[] { maxRa, maxDec };
                 }
