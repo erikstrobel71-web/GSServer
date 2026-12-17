@@ -495,7 +495,7 @@ namespace GS.Server.Alignment
                         : new CartesCoord(0d, 0d);
 
                     _threeStarEnabled = AlignmentPoints.Count >= 3;
-                    SendToMatrix(); // Updates the cartesian values.
+                    SendToMatrix(); // Enable lazy matrix selection when the model is next used.
                 }
             }
             catch (Exception ex)
