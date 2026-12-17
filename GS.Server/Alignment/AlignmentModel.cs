@@ -419,7 +419,42 @@ namespace GS.Server.Alignment
 
         public void SaveAlignmentPoints(string filename)
         {
-            File.WriteAllText(filename, JsonConvert.SerializeObject(AlignmentPoints, Formatting.Indented));
+            if (string.IsNullOrWhiteSpace(filename))
+            {
+                throw new ArgumentException("A file name is required.", nameof(filename));
+            }
+
+            var fullPath = Path.GetFullPath(filename);
+            var directory = Path.GetDirectoryName(fullPath);
+            if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            // Write beside the destination so the final rename stays on the same volume.
+            var temporaryFile = fullPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                var json = JsonConvert.SerializeObject(AlignmentPoints, Formatting.Indented);
+                File.WriteAllText(temporaryFile, json, new UTF8Encoding(false));
+
+                if (File.Exists(fullPath))
+                {
+                    // Replace is atomic on the target volume. If it fails, the old file remains.
+                    File.Replace(temporaryFile, fullPath, null);
+                }
+                else
+                {
+                    File.Move(temporaryFile, fullPath);
+                }
+            }
+            finally
+            {
+                if (File.Exists(temporaryFile))
+                {
+                    File.Delete(temporaryFile);
+                }
+            }
         }
 
         public void SaveAlignmentPoints()
@@ -447,30 +482,40 @@ namespace GS.Server.Alignment
 
         public void LoadAlignmentPoints(string filename)
         {
-            AlignmentPoints.Clear();
-            using (var file = File.OpenText(filename))
+            try
             {
-                var serializer = new JsonSerializer();
-                try
+                AlignmentPointCollection loaded;
+                using (var file = File.OpenText(filename))
                 {
-                    var loaded =
-                        (AlignmentPointCollection)serializer.Deserialize(file, typeof(AlignmentPointCollection));
-                    if (loaded != null)
-                    {
-                        foreach (var alignmentPoint in loaded)
-                        {
-                            AlignmentPoints.Add(alignmentPoint);
-                            _oneStarAdjustment = new CartesCoord(alignmentPoint.Delta);
-                        }
-                        SendToMatrix(); // Updates the cartesean values.
-                    }
+                    var serializer = new JsonSerializer();
+                    loaded = (AlignmentPointCollection)serializer.Deserialize(file, typeof(AlignmentPointCollection));
                 }
-                catch (Exception ex)
+
+                if (loaded == null || loaded.Any(point => point == null))
                 {
-                    LogException(ex);
+                    throw new JsonSerializationException("The alignment points file does not contain a valid point collection.");
+                }
+
+                // Do not touch the live model until the complete file has been read successfully.
+                lock (_accessLock)
+                {
+                    AlignmentPoints.Clear();
+                    foreach (var alignmentPoint in loaded)
+                    {
+                        AlignmentPoints.Add(alignmentPoint);
+                    }
+
+                    _oneStarAdjustment = AlignmentPoints.Any()
+                        ? new CartesCoord(AlignmentPoints[AlignmentPoints.Count - 1].Delta)
+                        : new CartesCoord(0d, 0d);
+                    SendToMatrix(); // Updates the cartesian values.
                 }
             }
-
+            catch (Exception ex)
+            {
+                // A failed read must never erase the currently usable in-memory model.
+                LogException(ex);
+            }
         }
 
         private void LoadAlignmentPoints()
