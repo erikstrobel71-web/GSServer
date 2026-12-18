@@ -1,4 +1,6 @@
 using GS.Server.Alignment;
+using GS.Server.SkyTelescope;
+using ASCOM.DeviceInterface;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.IO;
@@ -101,6 +103,34 @@ namespace AlignmentModelTests
                 // The legacy API logs load errors instead of throwing, but the live model must survive.
                 Assert.AreEqual(1, model.AlignmentPoints.Count);
                 Assert.AreEqual(123.25d, model.AlignmentPoints[0].Unsynced.RA, 0.000001d);
+            });
+        }
+
+        [TestMethod]
+        public void MaxDeltaUsesShortestAzimuthDifferenceAcrossZeroInAltAzMode()
+        {
+            var previousMode = SkySettings.AlignmentMode;
+            WithTemporaryDirectory(directory =>
+            {
+                try
+                {
+                    SkySettings.AlignmentMode = AlignmentModes.algAltAz;
+                    var model = CreateModel(
+                        Path.Combine(directory, "Points.config"),
+                        Path.Combine(directory, "TimeStamp.config"));
+
+                    Assert.IsTrue(model.SyncToRaDec(
+                        new[] { 359d, 30d },
+                        new[] { 0d, 30d },
+                        DateTime.UtcNow));
+
+                    Assert.AreEqual(1d, model.MaxDelta[0], 0.000001d,
+                        "A 359° to 0° azimuth change is a 1° correction, not 359°.");
+                }
+                finally
+                {
+                    SkySettings.AlignmentMode = previousMode;
+                }
             });
         }
 
