@@ -6688,22 +6688,51 @@ namespace GS.Server.SkyTelescope
         /// <returns></returns>
         private static double[] GetUnsyncedAxes(double[] synced)
         {
-            double[] unsynced = AlignmentModel.GetUnsyncedValue(synced);
+            if (!IsFiniteAxisPosition(synced))
+                return synced;
+
+            double[] unsynced;
+            try
+            {
+                unsynced = AlignmentModel.GetUnsyncedValue(synced);
+            }
+            catch (Exception ex)
+            {
+                var failureItem = new MonitorEntry
+                {
+                    Datetime = HiResDateTime.UtcNow,
+                    Device = MonitorDevice.Server,
+                    Category = MonitorCategory.Alignment,
+                    Type = MonitorType.Warning,
+                    Method = MethodBase.GetCurrentMethod()?.Name,
+                    Thread = Thread.CurrentThread.ManagedThreadId,
+                    Message = $"Reverse alignment mapping failed; using the physical axis position. {ex}"
+                };
+                MonitorLog.LogToMonitor(failureItem);
+                AlignmentSettings.IsAlertOn = true;
+                return synced;
+            }
+
+            if (!IsFiniteAxisPosition(unsynced))
+            {
+                var invalidItem = new MonitorEntry
+                {
+                    Datetime = HiResDateTime.UtcNow,
+                    Device = MonitorDevice.Server,
+                    Category = MonitorCategory.Alignment,
+                    Type = MonitorType.Warning,
+                    Method = MethodBase.GetCurrentMethod()?.Name,
+                    Thread = Thread.CurrentThread.ManagedThreadId,
+                    Message = "Reverse alignment mapping returned invalid axis coordinates; using the physical axis position."
+                };
+                MonitorLog.LogToMonitor(invalidItem);
+                AlignmentSettings.IsAlertOn = true;
+                return synced;
+            }
 
             if (AlignmentModel.IsAlignmentOn && SkyServer.SlewState != SlewType.SlewPark && SkyServer.SlewState != SlewType.SlewHome
                 && !SkyServer.IsHome && !SkyServer.AtPark)
             {
-                //var monitorItem = new MonitorEntry
-                //{
-                //    Datetime = HiResDateTime.UtcNow,
-                //    Device = MonitorDevice.Server,
-                //    Category = MonitorCategory.Alignment,
-                //    Type = MonitorType.Data,
-                //    Method = MethodBase.GetCurrentMethod()?.Name,
-                //    Thread = Thread.CurrentThread.ManagedThreadId,
-                //    Message = $"Mapped synced axis angles: {synced[0]}/{synced[1]} to {unsynced[0]}/{unsynced[1]}"
-                //};
-                //MonitorLog.LogToMonitor(monitorItem);
                 return unsynced;
             }
 
