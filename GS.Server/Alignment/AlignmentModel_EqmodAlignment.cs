@@ -39,11 +39,9 @@ namespace GS.Server.Alignment
 
         public void SendToMatrix()
         {
-            if (AlignmentPoints.Count < 3)
-            {
-                return;
-            }
-            ActivateMatrix();
+            // Matrix selection and assembly happen for each mapped position.
+            // A degenerate initial triple must not prevent a new sync point from being saved.
+            _threeStarEnabled = AlignmentPoints.Count >= 3;
         }
 
         private void ActivateMatrix()

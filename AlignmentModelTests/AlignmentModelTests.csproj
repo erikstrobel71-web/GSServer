@@ -118,6 +118,7 @@
     <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="AlignmentPersistenceTests.cs" />
     <Compile Include="AlignmentPointTests.cs" />
     <Compile Include="SphericalPolarTests.cs" />
     <Compile Include="PolarCartesTests.cs" />
