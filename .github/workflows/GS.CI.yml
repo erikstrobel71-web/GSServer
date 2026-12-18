@@ -42,7 +42,7 @@ on:
   push:
     branches: [ master, mid-2025/alignment-persistence, safety/alignment-degenerate-matrix ]
   pull_request:
-    branches: [ master ]
+    branches: [ master, mid-2025/alignment-persistence ]
   schedule:
     - cron: "0 18 * * 0" 
 
