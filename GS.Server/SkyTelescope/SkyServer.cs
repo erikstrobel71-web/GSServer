@@ -6626,12 +6626,38 @@ namespace GS.Server.SkyTelescope
                     ? Math.Abs(Range.Range180(synced[0] - unsynced[0]))
                     : Math.Abs(unsynced[0] - synced[0]);
                 var b = Math.Abs(unsynced[1] - synced[1]);
-                double[] maxDelta = AlignmentModel.MaxDelta;
-                if (maxDelta == null || maxDelta.Length < 2
-                    || double.IsNaN(maxDelta[0]) || double.IsInfinity(maxDelta[0]) || maxDelta[0] < 0
-                    || double.IsNaN(maxDelta[1]) || double.IsInfinity(maxDelta[1]) || maxDelta[1] < 0
-                    || Math.Abs(a) > maxDelta[0] * AlignmentModel.AlignmentWarningThreshold
-                    || Math.Abs(b) > maxDelta[1] * AlignmentModel.AlignmentWarningThreshold)
+                double[] maxDelta;
+                try
+                {
+                    maxDelta = AlignmentModel.MaxDelta;
+                }
+                catch (Exception ex)
+                {
+                    var invalidModelItem = new MonitorEntry
+                    {
+                        Datetime = HiResDateTime.UtcNow,
+                        Device = MonitorDevice.Server,
+                        Category = MonitorCategory.Alignment,
+                        Type = MonitorType.Warning,
+                        Method = MethodBase.GetCurrentMethod()?.Name,
+                        Thread = Thread.CurrentThread.ManagedThreadId,
+                        Message = $"Alignment limits could not be calculated; using the uncorrected target. {ex}"
+                    };
+                    MonitorLog.LogToMonitor(invalidModelItem);
+                    AlignmentSettings.IsAlertOn = true;
+                    return unsynced;
+                }
+
+                var maxAllowedA = maxDelta != null && maxDelta.Length > 0
+                    ? maxDelta[0] * AlignmentModel.AlignmentWarningThreshold : double.NaN;
+                var maxAllowedB = maxDelta != null && maxDelta.Length > 1
+                    ? maxDelta[1] * AlignmentModel.AlignmentWarningThreshold : double.NaN;
+                if (double.IsNaN(a) || double.IsInfinity(a)
+                    || double.IsNaN(b) || double.IsInfinity(b)
+                    || double.IsNaN(maxAllowedA) || double.IsInfinity(maxAllowedA) || maxAllowedA < 0
+                    || double.IsNaN(maxAllowedB) || double.IsInfinity(maxAllowedB) || maxAllowedB < 0
+                    || Math.Abs(a) > maxAllowedA
+                    || Math.Abs(b) > maxAllowedB)
                 {
                     // Reject implausibly large or invalid corrections and use the original target.
                     monitorItem = new MonitorEntry
