@@ -40,7 +40,7 @@ name: Main Workflow
 
 on:
   push:
-    branches: [ master, mid-2025/alignment-persistence ]
+    branches: [ master, mid-2025/alignment-persistence, safety/alignment-degenerate-matrix ]
   pull_request:
     branches: [ master ]
   schedule:
@@ -104,6 +104,36 @@ jobs:
         run: dotnet test AlignmentModelTests\AlignmentModelTests.csproj --no-build --no-restore --configuration $env:Configuration --logger "trx;LogFileName=alignment-tests.trx"
         env:
            Configuration: ${{ matrix.configuration }}
+
+      - name: Verify alignment test results
+        shell: powershell
+        run: |
+          $results = Get-ChildItem -Path . -Filter "alignment-tests.trx" -Recurse -File
+          if ($results.Count -eq 0) {
+            throw "No TRX result file was produced; alignment tests cannot be considered verified."
+          }
+          foreach ($result in $results) {
+            [xml]$trx = Get-Content $result.FullName
+            $counters = $trx.TestRun.ResultSummary.Counters
+            $total = [int]$counters.total
+            $failed = [int]$counters.failed
+            Write-Host "Alignment tests: total=$total, executed=$([int]$counters.executed), passed=$([int]$counters.passed), failed=$failed"
+            if ($total -le 0) {
+              throw "The TRX file contains no executed alignment tests: $($result.FullName)"
+            }
+            if ($failed -gt 0) {
+              throw "Alignment tests failed: $($result.FullName)"
+            }
+          }
+
+      - name: Upload alignment test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: alignment-test-results-${{ matrix.configuration }}
+          path: "**/alignment-tests.trx"
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Package Release build
         if: matrix.configuration == 'Release'
