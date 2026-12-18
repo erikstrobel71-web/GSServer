@@ -18,7 +18,7 @@ namespace GS.Server.Alignment
         /// <returns></returns>
         public AxisPosition GetUnsyncedValue(AxisPosition synced)
         {
-            lock (MatrixCalculationLock)
+            lock (_accessLock)
             {
             CartesCoord sXy = EQ_sp2Cs(synced);
             MapResult mapResult;
@@ -64,7 +64,7 @@ namespace GS.Server.Alignment
         /// <returns></returns>
         public AxisPosition GetSyncedValue(AxisPosition unsynced)
         {
-            lock (MatrixCalculationLock)
+            lock (_accessLock)
             {
             CartesCoord uXy = EQ_sp2Cs(unsynced);
             MapResult mapResult;
