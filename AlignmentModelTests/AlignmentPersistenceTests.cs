@@ -1,5 +1,6 @@
 using GS.Server.Alignment;
 using GS.Server.SkyTelescope;
+using ASCOM.DeviceInterface;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.IO;
@@ -113,7 +114,7 @@ namespace AlignmentModelTests
             {
                 try
                 {
-                    SkySettings.AlignmentMode = (dynamic)Enum.Parse(SkySettings.AlignmentMode.GetType(), "algAltAz");
+                    SkySettings.AlignmentMode = AlignmentModes.algAltAz;
                     var model = CreateModel(
                         Path.Combine(directory, "Points.config"),
                         Path.Combine(directory, "TimeStamp.config"));
