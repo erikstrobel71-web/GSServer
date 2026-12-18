@@ -43,6 +43,7 @@ namespace GS.Server.Alignment
                 if (_isAlignmentOn == value) return;
                 _isAlignmentOn = value;
                 Properties.Alignment.Default.IsAlignmentOn = value;
+                Save(); // Persist the enabled state immediately so it survives a restart.
                 LogSetting(MethodBase.GetCurrentMethod()?.Name, value.ToString());
                 OnStaticPropertyChanged();
             }
