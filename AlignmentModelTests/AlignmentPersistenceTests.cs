@@ -106,7 +106,9 @@ namespace AlignmentModelTests
 
         private static AlignmentModel CreateModel(string pointsFile, string timestampFile)
         {
-            return new AlignmentModel(SiteLatitude, SiteLongitude, SiteElevation, pointsFile, timestampFile);
+            var model = new AlignmentModel(SiteLatitude, SiteLongitude, SiteElevation, pointsFile, timestampFile);
+            model.Connect(0d, 0d, new long[] { 360000, 360000 }, false);
+            return model;
         }
 
         private static void WithTemporaryDirectory(Action<string> action)
