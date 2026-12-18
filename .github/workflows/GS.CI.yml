@@ -142,13 +142,13 @@ jobs:
           if (!(Test-Path ".\\Builds\\Release\\GS.Server.exe")) {
             throw "Release output missing GS.Server.exe; refusing to publish an incomplete package."
           }
-          Compress-Archive -Path ".\\Builds\\Release\\*" -DestinationPath ".\\GSServer-1.1.0.2-AltAzAlignment-TestBuild.zip" -Force
+          Compress-Archive -Path ".\\Builds\\Release\\*" -DestinationPath ".\\GSServer-1.1.0.2-StartupDiagnostics.zip" -Force
 
       - name: Upload Release build artifact
         if: matrix.configuration == 'Release'
         uses: actions/upload-artifact@v4
         with:
-          name: GSServer-1.1.0.2-AltAzAlignment-TestBuild
-          path: GSServer-1.1.0.2-AltAzAlignment-TestBuild.zip
+          name: GSServer-1.1.0.2-StartupDiagnostics
+          path: GSServer-1.1.0.2-StartupDiagnostics.zip
           if-no-files-found: error
           retention-days: 30
