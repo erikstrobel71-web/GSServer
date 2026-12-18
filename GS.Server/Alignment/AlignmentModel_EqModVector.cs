@@ -92,6 +92,9 @@ namespace GS.Server.Alignment
 
 
 
+        // Matrix instances below are static and shared; serialize complete map calculations.
+        private static readonly object MatrixCalculationLock = new object();
+
         //Define Affine Matrix
 
         private static Matrix EQMP = Matrix.CreateInstance();
