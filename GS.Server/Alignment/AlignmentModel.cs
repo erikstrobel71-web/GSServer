@@ -250,8 +250,19 @@ namespace GS.Server.Alignment
             {
                 if (AlignmentPoints.Any())
                 {
-                    double maxRa = Math.Abs(AlignmentPoints.Max(p => Math.Abs(p.Synced.RA - p.Unsynced.RA)));
-                    double maxDec = Math.Abs(AlignmentPoints.Max(p => Math.Abs(p.Synced.Dec - p.Unsynced.Dec)));
+                    // In Alt-Az mode the first axis is azimuth. Compare its
+                    // shortest angular difference so a 359° -> 0° wrap is not
+                    // mistaken for a correction of almost 360°.
+                    double maxRa = AlignmentPoints.Max(p =>
+                    {
+                        double delta = p.Synced.RA - p.Unsynced.RA;
+                        if (SkySettings.AlignmentMode == AlignmentModes.algAltAz)
+                        {
+                            delta = ((delta + 180d) % 360d + 360d) % 360d - 180d;
+                        }
+                        return Math.Abs(delta);
+                    });
+                    double maxDec = AlignmentPoints.Max(p => Math.Abs(p.Synced.Dec - p.Unsynced.Dec));
                     return new double[] { maxRa, maxDec };
                 }
                 else
