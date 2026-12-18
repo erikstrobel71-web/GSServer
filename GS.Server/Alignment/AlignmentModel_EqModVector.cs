@@ -180,6 +180,14 @@ namespace GS.Server.Alignment
         {
 
 
+            // Validate both sides of the transformation. A singular or nearly singular
+            // triangle must fall back to the existing nearest-point correction.
+            if (!IsUsableTriangle(a1.x, a1.y, a2.x, a2.y, a3.x, a3.y) ||
+                !IsUsableTriangle(m1.x, m1.y, m2.x, m2.y, m3.x, m3.y))
+            {
+                return false;
+            }
+
             double Det = 0;
 
 
@@ -289,6 +297,13 @@ namespace GS.Server.Alignment
         /// <returns></returns>
         private bool EQ_AssembleMatrix_Affine(double x, double Y, Coord a1, Coord a2, Coord a3, Coord m1, Coord m2, Coord m3)
         {
+
+            // Validate both sides of the reverse transformation before inversion.
+            if (!IsUsableTriangle(a1.x, a1.y, a2.x, a2.y, a3.x, a3.y) ||
+                !IsUsableTriangle(m1.x, m1.y, m2.x, m2.y, m3.x, m3.y))
+            {
+                return false;
+            }
 
             double Det = 0;
 
@@ -1066,6 +1081,25 @@ namespace GS.Server.Alignment
 
         //}
 
+        // Reject repeated, collinear, or numerically ill-conditioned triangles before
+        // attempting either matrix inversion. The relative test is independent of
+        // the coordinate scale used by the mount.
+        private static bool IsUsableTriangle(double x1, double y1, double x2, double y2, double x3, double y3)
+        {
+            double abx = x2 - x1;
+            double aby = y2 - y1;
+            double acx = x3 - x1;
+            double acy = y3 - y1;
+            double abLengthSquared = (abx * abx) + (aby * aby);
+            double acLengthSquared = (acx * acx) + (acy * acy);
+            double scale = Math.Sqrt(abLengthSquared * acLengthSquared);
+            double twiceArea = (abx * acy) - (aby * acx);
+
+            return !double.IsNaN(scale) && !double.IsInfinity(scale) &&
+                   !double.IsNaN(twiceArea) && !double.IsInfinity(twiceArea) &&
+                   scale > 0d && Math.Abs(twiceArea) > scale * 1e-10d;
+        }
+
         // Function to compute for an area of a triangle
 
         private double EQ_Triangle_Area(double px1, double py1, double px2, double py2, double px3, double py3)
@@ -1088,6 +1122,11 @@ namespace GS.Server.Alignment
         private bool EQ_CheckPoint_in_Triangle(double px, double py, double px1, double py1, double px2, double py2, double px3, double py3)
         {
 
+
+            if (!IsUsableTriangle(px1, py1, px2, py2, px3, py3))
+            {
+                return false;
+            }
 
             double ta = EQ_Triangle_Area(px1, py1, px2, py2, px3, py3);
             double t1 = EQ_Triangle_Area(px, py, px2, py2, px3, py3);
