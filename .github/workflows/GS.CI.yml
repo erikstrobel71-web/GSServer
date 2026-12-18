@@ -103,6 +103,7 @@ jobs:
       - name: Run alignment tests
         shell: powershell
         run: |
+          # Run using the test assembly's configured x86 target; do not pass a second platform argument.
           dotnet vstest "AlignmentModelTests\bin\${{ matrix.configuration }}\AlignmentModelTests.dll" --TestAdapterPath:"packages\MSTest.TestAdapter.3.9.3\build\net462" --logger:"trx;LogFileName=alignment-tests.trx"
 
       - name: Verify alignment test results
