@@ -3,6 +3,7 @@ using GS.Server.SkyTelescope;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.IO;
+using System.Reflection;
 
 namespace AlignmentModelTests
 {
@@ -108,7 +109,7 @@ namespace AlignmentModelTests
         [TestMethod]
         public void MaxDeltaUsesShortestAzimuthDifferenceAcrossZeroInAltAzMode()
         {
-            var alignmentModeProperty = typeof(SkySettings).GetProperty("AlignmentMode");
+            var alignmentModeProperty = typeof(SkySettings).GetField("_alignmentMode", BindingFlags.Static | BindingFlags.NonPublic);
             Assert.IsNotNull(alignmentModeProperty);
             var previousMode = alignmentModeProperty.GetValue(null);
             WithTemporaryDirectory(directory =>
@@ -116,7 +117,7 @@ namespace AlignmentModelTests
                 try
                 {
                     alignmentModeProperty.SetValue(null,
-                        Enum.Parse(alignmentModeProperty.PropertyType, "algAltAz"));
+                        Enum.Parse(alignmentModeProperty.FieldType, "algAltAz"));
                     var model = CreateModel(
                         Path.Combine(directory, "Points.config"),
                         Path.Combine(directory, "TimeStamp.config"));
