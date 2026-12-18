@@ -6672,39 +6672,15 @@ namespace GS.Server.SkyTelescope
             {
                 unsynced = AlignmentModel.GetUnsyncedValue(synced);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                var failureItem = new MonitorEntry
-                {
-                    Datetime = HiResDateTime.UtcNow,
-                    Device = MonitorDevice.Server,
-                    Category = MonitorCategory.Alignment,
-                    Type = MonitorType.Warning,
-                    Method = MethodBase.GetCurrentMethod()?.Name,
-                    Thread = Thread.CurrentThread.ManagedThreadId,
-                    Message = $"Reverse alignment mapping failed; using the physical axis position. {ex}"
-                };
-                MonitorLog.LogToMonitor(failureItem);
-                AlignmentSettings.IsAlertOn = true;
+                // A failed reverse mapping only affects the reported sky position.
+                // Keep reporting the physical axis position without extra diagnostics.
                 return synced;
             }
 
             if (!IsFiniteAxisPosition(unsynced))
-            {
-                var invalidItem = new MonitorEntry
-                {
-                    Datetime = HiResDateTime.UtcNow,
-                    Device = MonitorDevice.Server,
-                    Category = MonitorCategory.Alignment,
-                    Type = MonitorType.Warning,
-                    Method = MethodBase.GetCurrentMethod()?.Name,
-                    Thread = Thread.CurrentThread.ManagedThreadId,
-                    Message = "Reverse alignment mapping returned invalid axis coordinates; using the physical axis position."
-                };
-                MonitorLog.LogToMonitor(invalidItem);
-                AlignmentSettings.IsAlertOn = true;
                 return synced;
-            }
 
             if (AlignmentModel.IsAlignmentOn && SkyServer.SlewState != SlewType.SlewPark && SkyServer.SlewState != SlewType.SlewHome
                 && !SkyServer.IsHome && !SkyServer.AtPark)
