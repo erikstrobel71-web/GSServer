@@ -384,6 +384,8 @@ namespace GS.Server.Alignment
 
         public bool RemoveAlignmentPoint(AlignmentPoint pointToDelete)
         {
+            lock (_accessLock)
+            {
             try
             {
                 bool result = AlignmentPoints.Remove(pointToDelete);
@@ -411,6 +413,8 @@ namespace GS.Server.Alignment
             {
                 LogException(ex, true);
                 return false;
+            }
+        
             }
         }
 
