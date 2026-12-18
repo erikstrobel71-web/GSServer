@@ -6572,41 +6572,17 @@ namespace GS.Server.SkyTelescope
                 {
                     synced = AlignmentModel.GetSyncedValue(unsynced);
                 }
-                catch (Exception ex)
+                catch (Exception)
                 {
-                    var failureItem = new MonitorEntry
-                    {
-                        Datetime = HiResDateTime.UtcNow,
-                        Device = MonitorDevice.Server,
-                        Category = MonitorCategory.Alignment,
-                        Type = MonitorType.Warning,
-                        Method = MethodBase.GetCurrentMethod()?.Name,
-                        Thread = Thread.CurrentThread.ManagedThreadId,
-                        Message = $"Alignment mapping failed; using the uncorrected target. {ex}"
-                    };
-                    MonitorLog.LogToMonitor(failureItem);
-                    AlignmentSettings.IsAlertOn = true;
+                    // A matrix calculation failure may spoil this exposure, but the
+                    // user accepts continuing with the uncorrected target.
                     return unsynced;
                 }
 
-                // NaN/Infinity bypass ordinary greater-than delta comparisons. Reject
-                // such a result before it can become a slew or tracking target.
+                // Never pass invalid mapped coordinates to the mount. Treat them like
+                // a failed matrix calculation and continue with the original target.
                 if (!IsFiniteAxisPosition(synced))
-                {
-                    var invalidItem = new MonitorEntry
-                    {
-                        Datetime = HiResDateTime.UtcNow,
-                        Device = MonitorDevice.Server,
-                        Category = MonitorCategory.Alignment,
-                        Type = MonitorType.Warning,
-                        Method = MethodBase.GetCurrentMethod()?.Name,
-                        Thread = Thread.CurrentThread.ManagedThreadId,
-                        Message = "Alignment mapping returned invalid axis coordinates; using the uncorrected target."
-                    };
-                    MonitorLog.LogToMonitor(invalidItem);
-                    AlignmentSettings.IsAlertOn = true;
                     return unsynced;
-                }
 
                 var monitorItem = new MonitorEntry
                 {
