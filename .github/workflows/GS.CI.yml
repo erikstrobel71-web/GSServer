@@ -101,9 +101,9 @@ jobs:
            Configuration: ${{ matrix.configuration }}
 
       - name: Run alignment tests
-        run: dotnet test AlignmentModelTests\AlignmentModelTests.csproj --no-build --no-restore --configuration $env:Configuration --logger "trx;LogFileName=alignment-tests.trx"
-        env:
-           Configuration: ${{ matrix.configuration }}
+        shell: powershell
+        run: |
+          dotnet vstest "AlignmentModelTests\bin\$env:Configuration\AlignmentModelTests.dll" --TestAdapterPath:"packages\MSTest.TestAdapter.3.9.3\build\net462" --logger:"trx;LogFileName=alignment-tests.trx"
 
       - name: Verify alignment test results
         shell: powershell
