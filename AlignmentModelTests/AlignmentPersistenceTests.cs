@@ -82,6 +82,49 @@ namespace AlignmentModelTests
         }
 
         [TestMethod]
+        public void DegenerateThreePointModelFallsBackWithoutThrowingInBothMappingDirections()
+        {
+            WithTemporaryDirectory(directory =>
+            {
+                var model = CreateModel(
+                    Path.Combine(directory, "Points.config"),
+                    Path.Combine(directory, "TimeStamp.config"));
+                model.Connect(0d, 0d, new long[] { 360000, 360000 }, false);
+                model.AlignmentBehaviour = AlignmentBehaviourEnum.NStarPlusNearest;
+                model.ThreePointAlgorithm = ThreePointAlgorithmEnum.BestCentre;
+
+                // Both coordinate triples are deliberately collinear. With exactly three
+                // points the legacy selector returns them without testing the triangle.
+                model.AlignmentPoints.Add(CreateCollinearPoint(10d, 20d, 11d, 21d, 1000d, 1000d, 1100d, 1100d));
+                model.AlignmentPoints.Add(CreateCollinearPoint(15d, 25d, 16d, 26d, 2000d, 1000d, 2100d, 1100d));
+                model.AlignmentPoints.Add(CreateCollinearPoint(20d, 30d, 21d, 31d, 3000d, 1000d, 3100d, 1100d));
+                model.SendToMatrix();
+
+                AxisPosition target = model.GetSyncedValue(new AxisPosition(15d, 25d));
+                AxisPosition current = model.GetUnsyncedValue(new AxisPosition(15d, 25d));
+
+                Assert.IsFalse(double.IsNaN(target.RA) || double.IsInfinity(target.RA));
+                Assert.IsFalse(double.IsNaN(target.Dec) || double.IsInfinity(target.Dec));
+                Assert.IsFalse(double.IsNaN(current.RA) || double.IsInfinity(current.RA));
+                Assert.IsFalse(double.IsNaN(current.Dec) || double.IsInfinity(current.Dec));
+            });
+        }
+
+        private static AlignmentPoint CreateCollinearPoint(
+            double unsyncedRa, double unsyncedDec, double syncedRa, double syncedDec,
+            double unsyncedX, double unsyncedY, double syncedX, double syncedY)
+        {
+            return new AlignmentPoint
+            {
+                Unsynced = new AxisPosition(unsyncedRa, unsyncedDec),
+                Synced = new AxisPosition(syncedRa, syncedDec),
+                AlignTime = DateTime.UtcNow,
+                UnsyncedCartesian = new Coord { x = unsyncedX, y = unsyncedY, z = 1d },
+                SyncedCartesian = new Coord { x = syncedX, y = syncedY, z = 1d }
+            };
+        }
+
+        [TestMethod]
         public void InvalidPointsFileDoesNotEraseCurrentInMemoryModel()
         {
             WithTemporaryDirectory(directory =>
