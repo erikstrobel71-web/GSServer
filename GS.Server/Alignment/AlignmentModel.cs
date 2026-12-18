@@ -288,7 +288,7 @@ namespace GS.Server.Alignment
         // String builder for building more detailed messages.
         private readonly StringBuilder _stringBuilder = new StringBuilder();
 
-        private readonly object _accessLock = new object();
+        private static readonly object _accessLock = MatrixCalculationLock;
 
         private readonly string _configFile;
 
