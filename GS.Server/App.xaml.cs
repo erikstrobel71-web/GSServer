@@ -78,8 +78,8 @@ namespace GS.Server
         private void Application_DispatcherUnhandledException(object sender, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e)
         {
             DispatcherUnhandledException -= Application_DispatcherUnhandledException;
-            WriteException(e.Exception);
-            MessageBox.Show("An unexpected error has occurred within GSS. Error details have been logged and GSS will now close. " + e.Exception.Message , "Application Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            var logPath = WriteException(e.Exception);
+            MessageBox.Show("An unexpected error has occurred within GSS. GSS will now close. " + e.Exception.Message + Environment.NewLine + Environment.NewLine + "Error log: " + logPath, "Application Error", MessageBoxButton.OK, MessageBoxImage.Error);
             e.Handled = true;
             this.Shutdown();
         }
@@ -88,27 +88,48 @@ namespace GS.Server
         {
             AppDomain.CurrentDomain.UnhandledException -= CurrentDomain_UnhandledException;
             var ex = (Exception)e.ExceptionObject;
-            WriteException(ex);
-            MessageBox.Show("An unexpected error has occurred within GSS. Error details have been logged and GSS will now close." + ex.Message, "Application Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            var logPath = WriteException(ex);
+            MessageBox.Show("An unexpected error has occurred within GSS. GSS will now close. " + ex.Message + Environment.NewLine + Environment.NewLine + "Error log: " + logPath, "Application Error", MessageBoxButton.OK, MessageBoxImage.Error);
             this.Shutdown();
         }
 
 
-        private void WriteException(Exception e)
+        private string WriteException(Exception e)
         {
-            string logPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-            string fileLocation = Path.Combine(logPath, "GSServer\\");
+            var fileLocation = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "GSServer",
+                "CrashLogs");
+            var logFileName = Path.Combine(
+                fileLocation,
+                "GSServer_" + DateTime.Now.ToString("yyyyMMdd_HHmmss_fff") + ".err");
 
-            string logFileName = Path.Combine(fileLocation, Path.GetRandomFileName() + ".err");
-            StringBuilder sb = new StringBuilder();
+            var sb = new StringBuilder();
             WriteException(sb, e);
-            using (TextWriter logWriter = new StreamWriter(logFileName))
+
+            try
             {
-                logWriter.Write(sb.ToString());
-                logWriter.Close();
+                Directory.CreateDirectory(fileLocation);
+                File.WriteAllText(logFileName, sb.ToString());
+                return logFileName;
             }
-
-
+            catch (Exception logException)
+            {
+                // A failure in crash logging must never hide the original startup exception.
+                var fallbackPath = Path.Combine(
+                    Path.GetTempPath(),
+                    "GSServer_" + DateTime.Now.ToString("yyyyMMdd_HHmmss_fff") + ".err");
+                try
+                {
+                    File.WriteAllText(fallbackPath,
+                        sb.ToString() + Environment.NewLine + "Crash log write failure: " + logException);
+                    return fallbackPath;
+                }
+                catch
+                {
+                    return "Could not write crash log. Original error: " + e.Message;
+                }
+            }
         }
 
         /// <summary>
