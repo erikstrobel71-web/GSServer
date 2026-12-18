@@ -103,7 +103,7 @@ jobs:
       - name: Run alignment tests
         shell: powershell
         run: |
-          dotnet vstest "AlignmentModelTests\bin\${{ matrix.configuration }}\AlignmentModelTests.dll" --Platform:x86 --TestAdapterPath:"packages\MSTest.TestAdapter.3.9.3\build\net462" --logger:"trx;LogFileName=alignment-tests.trx"
+          dotnet vstest "AlignmentModelTests\bin\${{ matrix.configuration }}\AlignmentModelTests.dll" --TestAdapterPath:"packages\MSTest.TestAdapter.3.9.3\build\net462" --logger:"trx;LogFileName=alignment-tests.trx"
 
       - name: Verify alignment test results
         shell: powershell
