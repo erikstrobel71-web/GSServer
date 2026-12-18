@@ -11,30 +11,12 @@
 # To configure this workflow:
 #
 # 1. Configure environment variables
-# GitHub sets default environment variables for every workflow run.  
-# Replace the variables relative to your project in the "env" section below.
-# 
+# GitHub sets default environment variables for every workflow run.  Replace the variables relative to your project in the "env" section below.
+#
 # 2. Signing
-# Generate a signing certificate in the Windows Application 
-# Packaging Project or add an existing signing certificate to the project.
-# Next, use PowerShell to encode the .pfx file using Base64 encoding
-# by running the following Powershell script to generate the output string:
-# 
-# $pfx_cert = Get-Content '.\SigningCertificate.pfx' -Encoding Byte
-# [System.Convert]::ToBase64String($pfx_cert) | Out-File 'SigningCertificate_Encoded.txt'
-#
-# Open the output file, SigningCertificate_Encoded.txt, and copy the
-# string inside. Then, add the string to the repo as a GitHub secret
-# and name it "Base64_Encoded_Pfx."
-# For more information on how to configure your signing certificate for 
-# this workflow, refer to https://github.com/microsoft/github-actions-for-desktop-apps#signing
-#
-# Finally, add the signing certificate password to the repo as a secret and name it "Pfx_Key".
-# See "Build the Windows Application Packaging project" below to see how the secret is used.
+# Generate a signing certificate in the Windows Application Packaging Project or add an existing signing certificate to the project.
 #
 # For more information on GitHub Actions, refer to https://github.com/features/actions
-# For a complete CI/CD sample to get started with GitHub Action workflows for Desktop Applications,
-# refer to https://github.com/microsoft/github-actions-for-desktop-apps
 
 name: Main Workflow
 
@@ -44,7 +26,7 @@ on:
   pull_request:
     branches: [ master, mid-2025/alignment-persistence ]
   schedule:
-    - cron: "0 18 * * 0" 
+    - cron: "0 18 * * 0"
 
 jobs:
   build:
@@ -52,58 +34,47 @@ jobs:
       matrix:
         configuration: [Debug,Release]
 
-    runs-on: windows-latest  # For a list of available runner types, refer to 
-                             # https://help.github.com/en/actions/reference/workflow-syntax-for-github-actions#jobsjob_idruns-on
-                             
-    env:    
-      Solution_Name: GSSolution.sln           # Replace with your solution name, i.e. MyWpfApp.sln.
-      #ACTIONS_ALLOW_UNSECURE_COMMANDS: true  # https://github.blog/changelog/2020-10-01-github-actions-deprecating-set-env-and-add-path-commands/
-          
+    runs-on: windows-latest
+
+    env:
+      Solution_Name: GSSolution.sln
+
     steps:
-    
       - name: Check Code
         shell: powershell
         run: |
           dotnet nuget locals all --clear
-          
+
       - name: Checkout
-        uses: actions/checkout@v4 #v3 to v4
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          
-      # fix for error NU1101: Unable to find package    
-      # - name: Clean
-      #  run: dotnet clean $env:Solution_Name -c Debug && dotnet nuget locals all --clear
 
-
-    # Install the .NET Core workload
       - name: Install .NET Core
-        uses: actions/setup-dotnet@v4 #v3 to v4
+        uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 3.1.x
 
-    # Add MSBuild to the PATH: https://github.com/microsoft/setup-msbuild
       - name: Add msbuild to PATH
-        uses: microsoft/setup-msbuild@v2 #2008f912f56e61277eefaac6d1888b750582aa16 v1.1 to v2
-        
-    # Restore the application to populate the obj folder with RuntimeIdentifiers
+        uses: microsoft/setup-msbuild@v2
+
       - name: Restore the application
-        run: msbuild $env:Solution_Name /t:Restore /p:Configuration=$env:Configuration 
-        env: 
-           Configuration: ${{ matrix.configuration }}
+        run: msbuild $env:Solution_Name /t:Restore /p:Configuration=$env:Configuration
+        env:
+          Configuration: ${{ matrix.configuration }}
 
       - name: Restore alignment test packages
-        run: nuget restore AlignmentModelTests\packages.config -PackagesDirectory packages
+        run: nuget restore AlignmentModelTests\\packages.config -PackagesDirectory packages
 
       - name: Build alignment tests
-        run: msbuild AlignmentModelTests\AlignmentModelTests.csproj /t:Build /p:Configuration=$env:Configuration
+        run: msbuild AlignmentModelTests\\AlignmentModelTests.csproj /t:Build /p:Configuration=$env:Configuration
         env:
-           Configuration: ${{ matrix.configuration }}
+          Configuration: ${{ matrix.configuration }}
 
       - name: Run alignment tests
         shell: powershell
         run: |
-          dotnet vstest "AlignmentModelTests\bin\${{ matrix.configuration }}\AlignmentModelTests.dll" --Platform:x86 --TestAdapterPath:"packages\MSTest.TestAdapter.3.9.3\build\net462" --logger:"trx;LogFileName=alignment-tests.trx"
+          dotnet vstest "AlignmentModelTests\\bin\\${{ matrix.configuration }}\\AlignmentModelTests.dll" --TestAdapterPath:"packages\\MSTest.TestAdapter.3.9.3\\build\\net462" --logger:"trx;LogFileName=alignment-tests.trx"
 
       - name: Verify alignment test results
         shell: powershell
