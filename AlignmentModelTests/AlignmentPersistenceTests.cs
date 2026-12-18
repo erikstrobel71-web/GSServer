@@ -1,7 +1,9 @@
 using GS.Server.Alignment;
+using GS.Server.SkyTelescope;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.IO;
+using System.Reflection;
 
 namespace AlignmentModelTests
 {
@@ -82,6 +84,45 @@ namespace AlignmentModelTests
         }
 
         [TestMethod]
+        public void FiveHundredThirtyAlignmentPointsSurviveSaveAndReload()
+        {
+            WithTemporaryDirectory(directory =>
+            {
+                var pointsFile = Path.Combine(directory, "Points.config");
+                var timestampFile = Path.Combine(directory, "TimeStamp.config");
+                var model = CreateModel(pointsFile, timestampFile);
+                const int pointCount = 530;
+                const double goldenAngle = 137.50776405003785d;
+
+                for (int i = 0; i < pointCount; i++)
+                {
+                    // Fibonacci-sphere distribution keeps points well separated,
+                    // avoiding replacement by the model's 0.5-degree proximity rule.
+                    double z = 1d - (2d * (i + 0.5d) / pointCount);
+                    double dec = Math.Asin(z) * 180d / Math.PI;
+                    double ra = (i * goldenAngle) % 360d;
+                    double syncedRa = (ra + 0.05d) % 360d;
+
+                    Assert.IsTrue(model.SyncToRaDec(
+                        new[] { ra, dec },
+                        new[] { syncedRa, dec + 0.05d },
+                        new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(i)),
+                        $"Alignment point {i + 1} should be accepted.");
+                }
+
+                Assert.AreEqual(pointCount, model.AlignmentPoints.Count);
+                Assert.IsTrue(File.Exists(pointsFile));
+
+                var reloaded = CreateModel(pointsFile, timestampFile);
+                Assert.AreEqual(pointCount, reloaded.AlignmentPoints.Count);
+                Assert.AreEqual(model.AlignmentPoints[0].Unsynced.RA,
+                    reloaded.AlignmentPoints[0].Unsynced.RA, 0.000001d);
+                Assert.AreEqual(model.AlignmentPoints[pointCount - 1].Synced.Dec,
+                    reloaded.AlignmentPoints[pointCount - 1].Synced.Dec, 0.000001d);
+            });
+        }
+
+        [TestMethod]
         public void InvalidPointsFileDoesNotEraseCurrentInMemoryModel()
         {
             WithTemporaryDirectory(directory =>
@@ -104,9 +145,42 @@ namespace AlignmentModelTests
             });
         }
 
+        [TestMethod]
+        public void MaxDeltaUsesShortestAzimuthDifferenceAcrossZeroInAltAzMode()
+        {
+            var alignmentModeProperty = typeof(SkySettings).GetField("_alignmentMode", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.IsNotNull(alignmentModeProperty);
+            var previousMode = alignmentModeProperty.GetValue(null);
+            WithTemporaryDirectory(directory =>
+            {
+                try
+                {
+                    alignmentModeProperty.SetValue(null,
+                        Enum.Parse(alignmentModeProperty.FieldType, "algAltAz"));
+                    var model = CreateModel(
+                        Path.Combine(directory, "Points.config"),
+                        Path.Combine(directory, "TimeStamp.config"));
+
+                    Assert.IsTrue(model.SyncToRaDec(
+                        new[] { 359d, 30d },
+                        new[] { 0d, 30d },
+                        DateTime.UtcNow));
+
+                    Assert.AreEqual(1d, model.MaxDelta[0], 0.000001d,
+                        "A 359° to 0° azimuth change is a 1° correction, not 359°.");
+                }
+                finally
+                {
+                    alignmentModeProperty.SetValue(null, previousMode);
+                }
+            });
+        }
+
         private static AlignmentModel CreateModel(string pointsFile, string timestampFile)
         {
-            return new AlignmentModel(SiteLatitude, SiteLongitude, SiteElevation, pointsFile, timestampFile);
+            var model = new AlignmentModel(SiteLatitude, SiteLongitude, SiteElevation, pointsFile, timestampFile);
+            model.Connect(0d, 0d, new long[] { 360000, 360000 }, false);
+            return model;
         }
 
         private static void WithTemporaryDirectory(Action<string> action)

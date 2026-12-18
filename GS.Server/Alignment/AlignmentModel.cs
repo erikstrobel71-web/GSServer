@@ -248,15 +248,29 @@ namespace GS.Server.Alignment
         {
             get
             {
-                if (AlignmentPoints.Any())
+                lock (_accessLock)
                 {
-                    double maxRa = Math.Abs(AlignmentPoints.Max(p => Math.Abs(p.Synced.RA - p.Unsynced.RA)));
-                    double maxDec = Math.Abs(AlignmentPoints.Max(p => Math.Abs(p.Synced.Dec - p.Unsynced.Dec)));
-                    return new double[] { maxRa, maxDec };
-                }
-                else
-                {
-                    return new double[] { 1.0e-6d / 3600, 1.0e-6d / 3600 }; // allow for get sync/unsync rounding
+                    if (AlignmentPoints.Any())
+                    {
+                        // In Alt-Az mode the first axis is azimuth. Compare its
+                        // shortest angular difference so a 359° -> 0° wrap is not
+                        // mistaken for a correction of almost 360°.
+                        double maxRa = AlignmentPoints.Max(p =>
+                        {
+                            double delta = p.Synced.RA - p.Unsynced.RA;
+                            if (SkySettings.AlignmentMode == AlignmentModes.algAltAz)
+                            {
+                                delta = ((delta + 180d) % 360d + 360d) % 360d - 180d;
+                            }
+                            return Math.Abs(delta);
+                        });
+                        double maxDec = AlignmentPoints.Max(p => Math.Abs(p.Synced.Dec - p.Unsynced.Dec));
+                        return new double[] { maxRa, maxDec };
+                    }
+                    else
+                    {
+                        return new double[] { 1.0e-6d / 3600, 1.0e-6d / 3600 }; // allow for get sync/unsync rounding
+                    }
                 }
             }
         }
@@ -288,7 +302,7 @@ namespace GS.Server.Alignment
         // String builder for building more detailed messages.
         private readonly StringBuilder _stringBuilder = new StringBuilder();
 
-        private readonly object _accessLock = new object();
+        private static readonly object _accessLock = new object();
 
         private readonly string _configFile;
 
@@ -384,6 +398,8 @@ namespace GS.Server.Alignment
 
         public bool RemoveAlignmentPoint(AlignmentPoint pointToDelete)
         {
+            lock (_accessLock)
+            {
             try
             {
                 bool result = AlignmentPoints.Remove(pointToDelete);
@@ -412,6 +428,8 @@ namespace GS.Server.Alignment
                 LogException(ex, true);
                 return false;
             }
+        
+            }
         }
 
 
@@ -420,26 +438,29 @@ namespace GS.Server.Alignment
             if (string.IsNullOrWhiteSpace(filename))
                 throw new ArgumentException("An alignment points filename is required.", nameof(filename));
 
-            var fullPath = Path.GetFullPath(filename);
-            var directory = Path.GetDirectoryName(fullPath);
-            if (!string.IsNullOrEmpty(directory))
-                Directory.CreateDirectory(directory);
-
-            var tempPath = fullPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
+            lock (_accessLock)
             {
-                var json = JsonConvert.SerializeObject(AlignmentPoints, Formatting.Indented);
-                File.WriteAllText(tempPath, json, new UTF8Encoding(false));
+                var fullPath = Path.GetFullPath(filename);
+                var directory = Path.GetDirectoryName(fullPath);
+                if (!string.IsNullOrEmpty(directory))
+                    Directory.CreateDirectory(directory);
 
-                if (File.Exists(fullPath))
-                    File.Replace(tempPath, fullPath, null);
-                else
-                    File.Move(tempPath, fullPath);
-            }
-            finally
-            {
-                if (File.Exists(tempPath))
-                    File.Delete(tempPath);
+                var tempPath = fullPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    var json = JsonConvert.SerializeObject(AlignmentPoints, Formatting.Indented);
+                    File.WriteAllText(tempPath, json, new UTF8Encoding(false));
+
+                    if (File.Exists(fullPath))
+                        File.Replace(tempPath, fullPath, null);
+                    else
+                        File.Move(tempPath, fullPath);
+                }
+                finally
+                {
+                    if (File.Exists(tempPath))
+                        File.Delete(tempPath);
+                }
             }
         }
 
@@ -456,14 +477,17 @@ namespace GS.Server.Alignment
 
         public void ExportAlignmentPointTestData(string filename)
         {
-            StringBuilder sb = new StringBuilder();
-            sb.AppendLine("(int id, double unsyncedRA, double unsyncedDec, double unsynchedX, double unsyncedY, double syncedRA, double syncedDec, double synchedX, double syncedY, string syncTime)");
-            foreach (AlignmentPoint ap in this.AlignmentPoints)
+            lock (_accessLock)
             {
-                sb.AppendLine(
-                    $"[DataRow({ap.Id}, {ap.Unsynced.RA}, {ap.Unsynced.Dec}, {ap.UnsyncedCartesian.x}, {ap.UnsyncedCartesian.y}, {ap.Synced.RA}, {ap.Synced.Dec}, {ap.SyncedCartesian.x}, {ap.SyncedCartesian.y}, \"{ap.AlignTime:O}\")]");
+                StringBuilder sb = new StringBuilder();
+                sb.AppendLine("(int id, double unsyncedRA, double unsyncedDec, double unsynchedX, double unsyncedY, double syncedRA, double syncedDec, double synchedX, double syncedY, string syncTime)");
+                foreach (AlignmentPoint ap in this.AlignmentPoints)
+                {
+                    sb.AppendLine(
+                        $"[DataRow({ap.Id}, {ap.Unsynced.RA}, {ap.Unsynced.Dec}, {ap.UnsyncedCartesian.x}, {ap.UnsyncedCartesian.y}, {ap.Synced.RA}, {ap.Synced.Dec}, {ap.SyncedCartesian.x}, {ap.SyncedCartesian.y}, \"{ap.AlignTime:O}\")]");
+                }
+                File.WriteAllText(filename, sb.ToString());
             }
-            File.WriteAllText(filename, sb.ToString());
         }
 
         public void LoadAlignmentPoints(string filename)
@@ -521,16 +545,19 @@ namespace GS.Server.Alignment
 
         public void ClearAlignmentPoints()
         {
-            try
+            lock (_accessLock)
             {
-                AlignmentPoints.Clear();
-                _oneStarAdjustment = new CartesCoord(0d, 0d);
-                _threeStarEnabled = false;
-                SaveAlignmentPoints();
-            }
-            catch (Exception ex)
-            {
-                LogException(ex, true);
+                try
+                {
+                    AlignmentPoints.Clear();
+                    _oneStarAdjustment = new CartesCoord(0d, 0d);
+                    _threeStarEnabled = false;
+                    SaveAlignmentPoints();
+                }
+                catch (Exception ex)
+                {
+                    LogException(ex, true);
+                }
             }
         }
 

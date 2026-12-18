@@ -6551,11 +6551,39 @@ namespace GS.Server.SkyTelescope
         /// </summary>
         /// <param name="unsynced"></param>
         /// <returns></returns>
+        private static bool IsFiniteAxisPosition(double[] position)
+        {
+            return position != null && position.Length >= 2
+                && !double.IsNaN(position[0]) && !double.IsInfinity(position[0])
+                && !double.IsNaN(position[1]) && !double.IsInfinity(position[1]);
+        }
+
         private static double[] GetSyncedAxes(double[] unsynced)
         {
+            // Invalid input is not a usable physical target. Abort instead of allowing
+            // invalid coordinates to reach the mount command queue.
+            if (!IsFiniteAxisPosition(unsynced))
+                throw new InvalidOperationException("The unsynced mount target contains invalid axis coordinates.");
+
             if (AlignmentModel.IsAlignmentOn && SkyServer.SlewState == SlewType.SlewRaDec && !SkyServer.IsHome && !SkyServer.AtPark)
             {
-                double[] synced = AlignmentModel.GetSyncedValue(unsynced);
+                double[] synced;
+                try
+                {
+                    synced = AlignmentModel.GetSyncedValue(unsynced);
+                }
+                catch (Exception)
+                {
+                    // A matrix calculation failure may spoil this exposure, but the
+                    // user accepts continuing with the uncorrected target.
+                    return unsynced;
+                }
+
+                // Never pass invalid mapped coordinates to the mount. Treat them like
+                // a failed matrix calculation and continue with the original target.
+                if (!IsFiniteAxisPosition(synced))
+                    return unsynced;
+
                 var monitorItem = new MonitorEntry
                 {
                     Datetime = HiResDateTime.UtcNow,
@@ -6568,16 +6596,46 @@ namespace GS.Server.SkyTelescope
                 };
                 MonitorLog.LogToMonitor(monitorItem);
 
-                // For safety, check the difference is within the max unsynced/synched difference found in the alignment model.
+                // For safety, check the difference is within the max unsynced/synched difference found in the alignment points.
                 // Azimuth wraps at 0/360 degrees; compare the shortest angular distance in Alt-Az mode.
                 var a = SkySettings.AlignmentMode == AlignmentModes.algAltAz
                     ? Math.Abs(Range.Range180(synced[0] - unsynced[0]))
                     : Math.Abs(unsynced[0] - synced[0]);
                 var b = Math.Abs(unsynced[1] - synced[1]);
-                double[] maxDelta = AlignmentModel.MaxDelta;
-                if (Math.Abs(a) > maxDelta[0] * AlignmentModel.AlignmentWarningThreshold || Math.Abs(b) > maxDelta[1] * AlignmentModel.AlignmentWarningThreshold)
+                double[] maxDelta;
+                try
                 {
-                    // Log a warning message, switch off the alignment model and return the original calculated position.
+                    maxDelta = AlignmentModel.MaxDelta;
+                }
+                catch (Exception ex)
+                {
+                    var invalidModelItem = new MonitorEntry
+                    {
+                        Datetime = HiResDateTime.UtcNow,
+                        Device = MonitorDevice.Server,
+                        Category = MonitorCategory.Alignment,
+                        Type = MonitorType.Warning,
+                        Method = MethodBase.GetCurrentMethod()?.Name,
+                        Thread = Thread.CurrentThread.ManagedThreadId,
+                        Message = $"Alignment limits could not be calculated; using the uncorrected target. {ex}"
+                    };
+                    MonitorLog.LogToMonitor(invalidModelItem);
+                    AlignmentSettings.IsAlertOn = true;
+                    return unsynced;
+                }
+
+                var maxAllowedA = maxDelta != null && maxDelta.Length > 0
+                    ? maxDelta[0] * AlignmentModel.AlignmentWarningThreshold : double.NaN;
+                var maxAllowedB = maxDelta != null && maxDelta.Length > 1
+                    ? maxDelta[1] * AlignmentModel.AlignmentWarningThreshold : double.NaN;
+                if (double.IsNaN(a) || double.IsInfinity(a)
+                    || double.IsNaN(b) || double.IsInfinity(b)
+                    || double.IsNaN(maxAllowedA) || double.IsInfinity(maxAllowedA) || maxAllowedA < 0
+                    || double.IsNaN(maxAllowedB) || double.IsInfinity(maxAllowedB) || maxAllowedB < 0
+                    || Math.Abs(a) > maxAllowedA
+                    || Math.Abs(b) > maxAllowedB)
+                {
+                    // Reject implausibly large or invalid corrections and use the original target.
                     monitorItem = new MonitorEntry
                     {
                         Datetime = HiResDateTime.UtcNow,
@@ -6586,21 +6644,17 @@ namespace GS.Server.SkyTelescope
                         Type = MonitorType.Warning,
                         Method = MethodBase.GetCurrentMethod()?.Name,
                         Thread = Thread.CurrentThread.ManagedThreadId,
-                        Message = $"Large delta: {unsynced[0]}|{unsynced[1]}|{synced[0]}|{synced[1]}|{maxDelta[0]}|{maxDelta[1]}"
+                        Message = $"Rejected alignment delta: {unsynced[0]}|{unsynced[1]}|{synced[0]}|{synced[1]}"
                     };
                     MonitorLog.LogToMonitor(monitorItem);
                     AlignmentSettings.IsAlertOn = true;
                     return unsynced;
                 }
-                else
-                {
-                    return synced;
-                }
+
+                return synced;
             }
-            else
-            {
-                return unsynced;
-            }
+
+            return unsynced;
         }
 
         /// <summary>
@@ -6610,22 +6664,27 @@ namespace GS.Server.SkyTelescope
         /// <returns></returns>
         private static double[] GetUnsyncedAxes(double[] synced)
         {
-            double[] unsynced = AlignmentModel.GetUnsyncedValue(synced);
+            if (!IsFiniteAxisPosition(synced))
+                return synced;
+
+            double[] unsynced;
+            try
+            {
+                unsynced = AlignmentModel.GetUnsyncedValue(synced);
+            }
+            catch (Exception)
+            {
+                // A failed reverse mapping only affects the reported sky position.
+                // Keep reporting the physical axis position without extra diagnostics.
+                return synced;
+            }
+
+            if (!IsFiniteAxisPosition(unsynced))
+                return synced;
 
             if (AlignmentModel.IsAlignmentOn && SkyServer.SlewState != SlewType.SlewPark && SkyServer.SlewState != SlewType.SlewHome
                 && !SkyServer.IsHome && !SkyServer.AtPark)
             {
-                //var monitorItem = new MonitorEntry
-                //{
-                //    Datetime = HiResDateTime.UtcNow,
-                //    Device = MonitorDevice.Server,
-                //    Category = MonitorCategory.Alignment,
-                //    Type = MonitorType.Data,
-                //    Method = MethodBase.GetCurrentMethod()?.Name,
-                //    Thread = Thread.CurrentThread.ManagedThreadId,
-                //    Message = $"Mapped synced axis angles: {synced[0]}/{synced[1]} to {unsynced[0]}/{unsynced[1]}"
-                //};
-                //MonitorLog.LogToMonitor(monitorItem);
                 return unsynced;
             }
 

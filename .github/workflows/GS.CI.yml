@@ -100,9 +100,17 @@ jobs:
         env:
            Configuration: ${{ matrix.configuration }}
 
+      - name: Stage ASCOM runtime assemblies for alignment tests
+        shell: powershell
+        run: |
+          $ascomRuntime = "packages\\ASCOM.Platform.6.5.2\\lib\\net40"
+          if (!(Test-Path $ascomRuntime)) { throw "ASCOM runtime package was not restored: $ascomRuntime" }
+          Get-ChildItem -Path $ascomRuntime -Filter "*.dll" -File | Copy-Item -Destination "AlignmentModelTests\\bin\\${{ matrix.configuration }}" -Force
+
       - name: Run alignment tests
         shell: powershell
         run: |
+          # Run using the test assembly's configured x86 target; do not pass a second platform argument.
           dotnet vstest "AlignmentModelTests\bin\${{ matrix.configuration }}\AlignmentModelTests.dll" --TestAdapterPath:"packages\MSTest.TestAdapter.3.9.3\build\net462" --logger:"trx;LogFileName=alignment-tests.trx"
 
       - name: Verify alignment test results

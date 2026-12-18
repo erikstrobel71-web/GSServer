@@ -18,6 +18,8 @@ namespace GS.Server.Alignment
         /// <returns></returns>
         public AxisPosition GetUnsyncedValue(AxisPosition synced)
         {
+            lock (_accessLock)
+            {
             CartesCoord sXy = EQ_sp2Cs(synced);
             MapResult mapResult;
 
@@ -50,6 +52,8 @@ namespace GS.Server.Alignment
 
             AxisPosition result = EQ_cs2Sp(mapResult.Position, sXy);
             return result;
+        
+            }
         }
 
         /// <summary>
@@ -60,6 +64,8 @@ namespace GS.Server.Alignment
         /// <returns></returns>
         public AxisPosition GetSyncedValue(AxisPosition unsynced)
         {
+            lock (_accessLock)
+            {
             CartesCoord uXy = EQ_sp2Cs(unsynced);
             MapResult mapResult;
             if (!_threeStarEnabled)
@@ -86,6 +92,8 @@ namespace GS.Server.Alignment
 
             AxisPosition result = EQ_cs2Sp(mapResult.Position, uXy);
             return result;
+        
+            }
         }
 
 
