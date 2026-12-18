@@ -1,6 +1,5 @@
 using GS.Server.Alignment;
 using GS.Server.SkyTelescope;
-using ASCOM.DeviceInterface;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.IO;
@@ -109,12 +108,15 @@ namespace AlignmentModelTests
         [TestMethod]
         public void MaxDeltaUsesShortestAzimuthDifferenceAcrossZeroInAltAzMode()
         {
-            var previousMode = SkySettings.AlignmentMode;
+            var alignmentModeProperty = typeof(SkySettings).GetProperty("AlignmentMode");
+            Assert.IsNotNull(alignmentModeProperty);
+            var previousMode = alignmentModeProperty.GetValue(null);
             WithTemporaryDirectory(directory =>
             {
                 try
                 {
-                    SkySettings.AlignmentMode = AlignmentModes.algAltAz;
+                    alignmentModeProperty.SetValue(null,
+                        Enum.Parse(alignmentModeProperty.PropertyType, "algAltAz"));
                     var model = CreateModel(
                         Path.Combine(directory, "Points.config"),
                         Path.Combine(directory, "TimeStamp.config"));
@@ -129,7 +131,7 @@ namespace AlignmentModelTests
                 }
                 finally
                 {
-                    SkySettings.AlignmentMode = previousMode;
+                    alignmentModeProperty.SetValue(null, previousMode);
                 }
             });
         }
