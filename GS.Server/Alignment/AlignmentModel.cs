@@ -576,7 +576,6 @@ namespace GS.Server.Alignment
                         AlignmentPoints.Add(point);
                     _oneStarAdjustment = previousAdjustment;
                     _threeStarEnabled = previousThreeStarEnabled;
-                    try { SendToMatrix(); } catch { }
                     LogException(ex, true);
                 }
             }
