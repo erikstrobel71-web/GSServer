@@ -54,11 +54,15 @@ namespace GS.Server.Alignment
 
         public void SendToMatrix()
         {
-            if (AlignmentPoints.Count < 3)
+            lock (_accessLock)
             {
-                return;
+                if (AlignmentPoints.Count < 3)
+                {
+                    _threeStarEnabled = false;
+                    return;
+                }
+                ActivateMatrix();
             }
-            ActivateMatrix();
         }
 
         private void ActivateMatrix()
