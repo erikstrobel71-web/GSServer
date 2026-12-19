@@ -1,0 +1,98 @@
+name: GSServer 1.2.2.2 Beta - Alignment verification
+
+on:
+  push:
+    branches:
+      - "beta/v1.2.2.2-alignment-work"
+  pull_request:
+    branches:
+      - "beta/v1.2.2.2-alignment-work"
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        configuration: [Debug, Release]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Add MSBuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Restore solution packages
+        shell: powershell
+        run: |
+          nuget restore GSSolution.sln -PackagesDirectory packages
+          if ($LASTEXITCODE -ne 0) { throw "NuGet restore failed." }
+          msbuild GSSolution.sln /t:Restore /p:Configuration=${{ matrix.configuration }}
+          if ($LASTEXITCODE -ne 0) { throw "MSBuild restore failed." }
+
+      - name: Build complete solution
+        shell: powershell
+        run: |
+          msbuild GSSolution.sln /t:Build /m /p:Configuration=${{ matrix.configuration }} /p:RestorePackagesConfig=true
+          if ($LASTEXITCODE -ne 0) { throw "Solution build failed." }
+          if (!(Test-Path "Builds\${{ matrix.configuration }}\GS.Server.exe")) {
+            throw "GSServer executable missing from the ${{ matrix.configuration }} output."
+          }
+
+      - name: Run alignment regression tests
+        shell: powershell
+        run: |
+          $testAssembly = "AlignmentModelTests\bin\${{ matrix.configuration }}\AlignmentModelTests.dll"
+          if (!(Test-Path $testAssembly)) { throw "Alignment test assembly missing: $testAssembly" }
+          dotnet vstest $testAssembly --TestAdapterPath:"packages\MSTest.TestAdapter.4.2.1\build\net462" --logger:"trx;LogFileName=alignment-tests.trx"
+          if ($LASTEXITCODE -ne 0) { throw "Alignment regression tests failed." }
+
+      - name: Verify test results
+        shell: powershell
+        run: |
+          $results = Get-ChildItem -Path . -Filter "alignment-tests.trx" -Recurse -File
+          if ($results.Count -eq 0) { throw "No TRX results produced." }
+          foreach ($result in $results) {
+            [xml]$trx = Get-Content $result.FullName
+            $counters = $trx.TestRun.ResultSummary.Counters
+            $total = [int]$counters.total
+            $failed = [int]$counters.failed
+            Write-Host "Alignment tests: total=$total, executed=$([int]$counters.executed), passed=$([int]$counters.passed), failed=$failed"
+            if ($total -le 0 -or $failed -gt 0) { throw "Alignment test verification failed." }
+          }
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: alignment-test-results-${{ matrix.configuration }}
+          path: "**/alignment-tests.trx"
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Package Release build
+        if: matrix.configuration == 'Release'
+        shell: powershell
+        run: |
+          if (!(Test-Path ".\Builds\Release\GS.Server.exe")) {
+            throw "Release output missing GS.Server.exe; refusing to publish an incomplete package."
+          }
+          Compress-Archive -Path ".\Builds\Release\*" -DestinationPath ".\GSServer-1.2.2.2-Beta-AlignmentChecked.zip" -Force
+
+      - name: Upload Release archive
+        if: matrix.configuration == 'Release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: GSServer-1.2.2.2-Beta-AlignmentChecked
+          path: GSServer-1.2.2.2-Beta-AlignmentChecked.zip
+          if-no-files-found: error
+          retention-days: 30
