@@ -33,38 +33,35 @@ namespace GS.Server.Alignment
         /// <returns></returns>
         public AxisPosition GetUnsyncedValue(AxisPosition synced)
         {
-            CartesCoord sXy = EQ_sp2Cs(synced);
-            MapResult mapResult;
+            lock (_accessLock)
+            {
+                CartesCoord sXy = EQ_sp2Cs(synced);
+                MapResult mapResult;
 
-            if (!_threeStarEnabled)
-            {
-                SelectedAlignmentPoint = null;
-                mapResult = Delta_Map(sXy);
-            }
-            else
-            {
-                switch (this.AlignmentBehaviour)
+                if (!_threeStarEnabled)
                 {
-                    case AlignmentBehaviourEnum.Nearest:
-                        mapResult = DeltaSync_Matrix_Map(sXy);
-                        break;
-                    default:
-                        mapResult = Delta_Matrix_Reverse_Map(sXy);
-                        if (!mapResult.InTriangle)
-                        {
-                            mapResult = DeltaSync_Matrix_Map(sXy);
-                        }
-                        break;
+                    SelectedAlignmentPoint = null;
+                    mapResult = Delta_Map(sXy);
                 }
+                else
+                {
+                    switch (this.AlignmentBehaviour)
+                    {
+                        case AlignmentBehaviourEnum.Nearest:
+                            mapResult = DeltaSync_Matrix_Map(sXy);
+                            break;
+                        default:
+                            mapResult = Delta_Matrix_Reverse_Map(sXy);
+                            if (!mapResult.InTriangle)
+                                mapResult = DeltaSync_Matrix_Map(sXy);
+                            break;
+                    }
+                }
+
+                CurrentPoint.Clear();
+                CurrentPoint.Add(sXy);
+                return EQ_cs2Sp(mapResult.Position, sXy);
             }
-
-            
-            // Current telescope position
-            CurrentPoint.Clear();
-            CurrentPoint.Add(sXy);
-
-            AxisPosition result = EQ_cs2Sp(mapResult.Position, sXy);
-            return result;
         }
 
         /// <summary>
@@ -75,32 +72,30 @@ namespace GS.Server.Alignment
         /// <returns></returns>
         public AxisPosition GetSyncedValue(AxisPosition unsynced)
         {
-            CartesCoord uXy = EQ_sp2Cs(unsynced);
-            MapResult mapResult;
-            if (!_threeStarEnabled)
+            lock (_accessLock)
             {
-                mapResult = DeltaReverse_Map(uXy);
-
-            }
-            else
-            {
-                switch (this.AlignmentBehaviour)
+                CartesCoord uXy = EQ_sp2Cs(unsynced);
+                MapResult mapResult;
+                if (!_threeStarEnabled)
                 {
-                    case AlignmentBehaviourEnum.Nearest:
-                        mapResult = DeltaSyncReverse_Matrix_Map(uXy);
-                        break;
-                    default:
-                        mapResult = Delta_Matrix_Map(uXy);
-                        if (!mapResult.InTriangle)
-                        {
-                            mapResult = DeltaSyncReverse_Matrix_Map(uXy);
-                        }
-                        break;
+                    mapResult = DeltaReverse_Map(uXy);
                 }
+                else
+                {
+                    switch (this.AlignmentBehaviour)
+                    {
+                        case AlignmentBehaviourEnum.Nearest:
+                            mapResult = DeltaSyncReverse_Matrix_Map(uXy);
+                            break;
+                        default:
+                            mapResult = Delta_Matrix_Map(uXy);
+                            if (!mapResult.InTriangle)
+                                mapResult = DeltaSyncReverse_Matrix_Map(uXy);
+                            break;
+                    }
+                }
+                return EQ_cs2Sp(mapResult.Position, uXy);
             }
-
-            AxisPosition result = EQ_cs2Sp(mapResult.Position, uXy);
-            return result;
         }
 
 
