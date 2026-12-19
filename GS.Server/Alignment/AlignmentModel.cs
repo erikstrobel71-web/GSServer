@@ -430,7 +430,6 @@ namespace GS.Server.Alignment
                         AlignmentPoints.Add(point);
                     _oneStarAdjustment = previousAdjustment;
                     _threeStarEnabled = previousThreeStarEnabled;
-                    try { SendToMatrix(); } catch { }
                     LogException(ex, true);
                     return false;
                 }
@@ -496,20 +495,20 @@ namespace GS.Server.Alignment
 
         public void LoadAlignmentPoints(string filename)
         {
-            try
+            lock (_accessLock)
             {
-                AlignmentPointCollection loaded;
-                using (var file = File.OpenText(filename))
+                try
                 {
-                    var serializer = new JsonSerializer();
-                    loaded = (AlignmentPointCollection)serializer.Deserialize(file, typeof(AlignmentPointCollection));
-                }
+                    AlignmentPointCollection loaded;
+                    using (var file = File.OpenText(filename))
+                    {
+                        var serializer = new JsonSerializer();
+                        loaded = (AlignmentPointCollection)serializer.Deserialize(file, typeof(AlignmentPointCollection));
+                    }
 
-                if (loaded == null || loaded.Any(point => point == null))
-                    throw new InvalidDataException("The alignment points file is empty or contains a null point.");
+                    if (loaded == null || loaded.Any(point => point == null))
+                        throw new InvalidDataException("The alignment points file is empty or contains a null point.");
 
-                lock (_accessLock)
-                {
                     var previousPoints = AlignmentPoints.ToList();
                     var previousAdjustment = _oneStarAdjustment;
                     var previousThreeStarEnabled = _threeStarEnabled;
@@ -535,10 +534,10 @@ namespace GS.Server.Alignment
                         throw;
                     }
                 }
-            }
-            catch (Exception ex)
-            {
-                LogException(ex);
+                catch (Exception ex)
+                {
+                    LogException(ex);
+                }
             }
         }
 
