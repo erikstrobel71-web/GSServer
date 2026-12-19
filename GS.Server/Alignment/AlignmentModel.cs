@@ -263,15 +263,21 @@ namespace GS.Server.Alignment
         {
             get
             {
-                if (AlignmentPoints.Any())
+                lock (_accessLock)
                 {
-                    double maxRa = Math.Abs(AlignmentPoints.Max(p => Math.Abs(p.Synced.RA - p.Unsynced.RA)));
-                    double maxDec = Math.Abs(AlignmentPoints.Max(p => Math.Abs(p.Synced.Dec - p.Unsynced.Dec)));
-                    return new double[] { maxRa, maxDec };
-                }
-                else
-                {
-                    return new double[] { 1.0e-6d / 3600, 1.0e-6d / 3600 }; // allow for get sync/unsync rounding
+                    if (AlignmentPoints.Any())
+                    {
+                        double maxRa = AlignmentPoints.Max(p =>
+                        {
+                            double delta = p.Synced.RA - p.Unsynced.RA;
+                            if (SkySettings.AlignmentMode == AlignmentModes.algAltAz)
+                                delta = ((delta + 180d) % 360d + 360d) % 360d - 180d;
+                            return Math.Abs(delta);
+                        });
+                        double maxDec = AlignmentPoints.Max(p => Math.Abs(p.Synced.Dec - p.Unsynced.Dec));
+                        return new double[] { maxRa, maxDec };
+                    }
+                    return new double[] { 1.0e-6d / 3600, 1.0e-6d / 3600 };
                 }
             }
         }
@@ -383,40 +389,59 @@ namespace GS.Server.Alignment
 
         public bool RemoveAlignmentPoint(AlignmentPoint pointToDelete)
         {
-            try
+            lock (_accessLock)
             {
-                bool result = AlignmentPoints.Remove(pointToDelete);
-                if (result)
+                try
                 {
-                    int ptCt = AlignmentPoints.Count();
-                    if (ptCt == 0)
+                    bool result = AlignmentPoints.Remove(pointToDelete);
+                    if (result)
                     {
-                        _oneStarAdjustment = new CartesCoord(0d, 0d);
+                        int ptCt = AlignmentPoints.Count();
+                        _oneStarAdjustment = ptCt == 0
+                            ? new CartesCoord(0d, 0d)
+                            : new CartesCoord(AlignmentPoints[ptCt - 1].Delta);
+                        if (ptCt < 3) _threeStarEnabled = false;
+                        SaveAlignmentPoints();
                     }
-                    else
-                    {
-                        _oneStarAdjustment = new CartesCoord(AlignmentPoints[ptCt - 1].Delta); // Use the last point's delta
-                    }
-                    if (ptCt < 3)
-                    {
-                        _threeStarEnabled = false;
-                    }
-                    SaveAlignmentPoints();
+                    return result;
                 }
-
-                return result;
-            }
-            catch (Exception ex)
-            {
-                LogException(ex, true);
-                return false;
+                catch (Exception ex)
+                {
+                    LogException(ex, true);
+                    return false;
+                }
             }
         }
 
 
         public void SaveAlignmentPoints(string filename)
         {
-            File.WriteAllText(filename, JsonConvert.SerializeObject(AlignmentPoints, Formatting.Indented));
+            if (string.IsNullOrWhiteSpace(filename))
+                throw new ArgumentException("An alignment points filename is required.", nameof(filename));
+
+            lock (_accessLock)
+            {
+                string fullPath = Path.GetFullPath(filename);
+                string directory = Path.GetDirectoryName(fullPath);
+                if (!string.IsNullOrEmpty(directory))
+                    Directory.CreateDirectory(directory);
+
+                string tempPath = fullPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    string json = JsonConvert.SerializeObject(AlignmentPoints, Formatting.Indented);
+                    File.WriteAllText(tempPath, json, new UTF8Encoding(false));
+                    if (File.Exists(fullPath))
+                        File.Replace(tempPath, fullPath, null);
+                    else
+                        File.Move(tempPath, fullPath);
+                }
+                finally
+                {
+                    if (File.Exists(tempPath))
+                        File.Delete(tempPath);
+                }
+            }
         }
 
         public void SaveAlignmentPoints()
@@ -432,42 +457,64 @@ namespace GS.Server.Alignment
 
         public void ExportAlignmentPointTestData(string filename)
         {
-            StringBuilder sb = new StringBuilder();
-            sb.AppendLine("(int id, double unsyncedRA, double unsyncedDec, double unsynchedX, double unsyncedY, double syncedRA, double syncedDec, double synchedX, double syncedY, string syncTime)");
-            foreach (AlignmentPoint ap in this.AlignmentPoints)
+            lock (_accessLock)
             {
-                sb.AppendLine(
-                    $"[DataRow({ap.Id}, {ap.Unsynced.RA}, {ap.Unsynced.Dec}, {ap.UnsyncedCartesian.x}, {ap.UnsyncedCartesian.y}, {ap.Synced.RA}, {ap.Synced.Dec}, {ap.SyncedCartesian.x}, {ap.SyncedCartesian.y}, \"{ap.AlignTime:O}\")]");
+                StringBuilder sb = new StringBuilder();
+                sb.AppendLine("(int id, double unsyncedRA, double unsyncedDec, double unsynchedX, double unsyncedY, double syncedRA, double syncedDec, double synchedX, double syncedY, string syncTime)");
+                foreach (AlignmentPoint ap in AlignmentPoints)
+                {
+                    sb.AppendLine(
+                        $"[DataRow({ap.Id}, {ap.Unsynced.RA}, {ap.Unsynced.Dec}, {ap.UnsyncedCartesian.x}, {ap.UnsyncedCartesian.y}, {ap.Synced.RA}, {ap.Synced.Dec}, {ap.SyncedCartesian.x}, {ap.SyncedCartesian.y}, \"{ap.AlignTime:O}\")]");
+                }
+                File.WriteAllText(filename, sb.ToString());
             }
-            File.WriteAllText(filename, sb.ToString());
         }
 
         public void LoadAlignmentPoints(string filename)
         {
-            AlignmentPoints.Clear();
-            using (var file = File.OpenText(filename))
+            try
             {
-                var serializer = new JsonSerializer();
-                try
+                AlignmentPointCollection loaded;
+                using (var file = File.OpenText(filename))
                 {
-                    var loaded =
-                        (AlignmentPointCollection)serializer.Deserialize(file, typeof(AlignmentPointCollection));
-                    if (loaded != null)
+                    var serializer = new JsonSerializer();
+                    loaded = (AlignmentPointCollection)serializer.Deserialize(file, typeof(AlignmentPointCollection));
+                }
+
+                if (loaded == null || loaded.Any(point => point == null))
+                    throw new InvalidDataException("The alignment points file is empty or contains a null point.");
+
+                lock (_accessLock)
+                {
+                    var previousPoints = AlignmentPoints.ToList();
+                    var previousAdjustment = _oneStarAdjustment;
+                    var previousThreeStarEnabled = _threeStarEnabled;
+                    try
                     {
-                        foreach (var alignmentPoint in loaded)
-                        {
-                            AlignmentPoints.Add(alignmentPoint);
-                            _oneStarAdjustment = new CartesCoord(alignmentPoint.Delta);
-                        }
-                        SendToMatrix(); // Updates the cartesean values.
+                        AlignmentPoints.Clear();
+                        foreach (var point in loaded)
+                            AlignmentPoints.Add(point);
+                        _oneStarAdjustment = loaded.Count > 0
+                            ? new CartesCoord(loaded[loaded.Count - 1].Delta)
+                            : new CartesCoord(0d, 0d);
+                        SendToMatrix();
+                    }
+                    catch
+                    {
+                        AlignmentPoints.Clear();
+                        foreach (var point in previousPoints)
+                            AlignmentPoints.Add(point);
+                        _oneStarAdjustment = previousAdjustment;
+                        _threeStarEnabled = previousThreeStarEnabled;
+                        SendToMatrix();
+                        throw;
                     }
                 }
-                catch (Exception ex)
-                {
-                    LogException(ex);
-                }
             }
-
+            catch (Exception ex)
+            {
+                LogException(ex);
+            }
         }
 
         private void LoadAlignmentPoints()
@@ -486,16 +533,19 @@ namespace GS.Server.Alignment
 
         public void ClearAlignmentPoints()
         {
-            try
+            lock (_accessLock)
             {
-                AlignmentPoints.Clear();
-                _oneStarAdjustment = new CartesCoord(0d, 0d);
-                _threeStarEnabled = false;
-                SaveAlignmentPoints();
-            }
-            catch (Exception ex)
-            {
-                LogException(ex, true);
+                try
+                {
+                    AlignmentPoints.Clear();
+                    _oneStarAdjustment = new CartesCoord(0d, 0d);
+                    _threeStarEnabled = false;
+                    SaveAlignmentPoints();
+                }
+                catch (Exception ex)
+                {
+                    LogException(ex, true);
+                }
             }
         }
 
