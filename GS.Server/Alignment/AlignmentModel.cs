@@ -366,17 +366,32 @@ namespace GS.Server.Alignment
             {
                 lock (_accessLock)
                 {
-                    CartesCoord uXy = EQ_sp2Cs(unsynced);
-                    CartesCoord sXy = EQ_sp2Cs(synced);
-                    AlignmentPoint newPoint = new AlignmentPoint(unsynced, synced, syncTime)
+                    var previousPoints = AlignmentPoints.ToList();
+                    var previousAdjustment = _oneStarAdjustment;
+                    var previousThreeStarEnabled = _threeStarEnabled;
+                    try
                     {
-                        UnsyncedCartesian = new Coord(){x=uXy.x, y=uXy.y },
-                        SyncedCartesian = new Coord(){x = sXy.x, y=sXy.y}
-                    };
-                    bool result = EQ_NPointAppend(newPoint);
-                    SaveAlignmentPoints();
-
-                    return result;
+                        CartesCoord uXy = EQ_sp2Cs(unsynced);
+                        CartesCoord sXy = EQ_sp2Cs(synced);
+                        AlignmentPoint newPoint = new AlignmentPoint(unsynced, synced, syncTime)
+                        {
+                            UnsyncedCartesian = new Coord(){x=uXy.x, y=uXy.y },
+                            SyncedCartesian = new Coord(){x = sXy.x, y=sXy.y}
+                        };
+                        bool result = EQ_NPointAppend(newPoint);
+                        SaveAlignmentPoints();
+                        return result;
+                    }
+                    catch
+                    {
+                        AlignmentPoints.Clear();
+                        foreach (var point in previousPoints)
+                            AlignmentPoints.Add(point);
+                        _oneStarAdjustment = previousAdjustment;
+                        _threeStarEnabled = previousThreeStarEnabled;
+                        SendToMatrix();
+                        throw;
+                    }
                 }
             }
             catch (Exception ex)
@@ -391,6 +406,9 @@ namespace GS.Server.Alignment
         {
             lock (_accessLock)
             {
+                var previousPoints = AlignmentPoints.ToList();
+                var previousAdjustment = _oneStarAdjustment;
+                var previousThreeStarEnabled = _threeStarEnabled;
                 try
                 {
                     bool result = AlignmentPoints.Remove(pointToDelete);
@@ -407,6 +425,12 @@ namespace GS.Server.Alignment
                 }
                 catch (Exception ex)
                 {
+                    AlignmentPoints.Clear();
+                    foreach (var point in previousPoints)
+                        AlignmentPoints.Add(point);
+                    _oneStarAdjustment = previousAdjustment;
+                    _threeStarEnabled = previousThreeStarEnabled;
+                    try { SendToMatrix(); } catch { }
                     LogException(ex, true);
                     return false;
                 }
@@ -497,6 +521,7 @@ namespace GS.Server.Alignment
                         _oneStarAdjustment = loaded.Count > 0
                             ? new CartesCoord(loaded[loaded.Count - 1].Delta)
                             : new CartesCoord(0d, 0d);
+                        _threeStarEnabled = false;
                         SendToMatrix();
                     }
                     catch
@@ -535,6 +560,9 @@ namespace GS.Server.Alignment
         {
             lock (_accessLock)
             {
+                var previousPoints = AlignmentPoints.ToList();
+                var previousAdjustment = _oneStarAdjustment;
+                var previousThreeStarEnabled = _threeStarEnabled;
                 try
                 {
                     AlignmentPoints.Clear();
@@ -544,6 +572,12 @@ namespace GS.Server.Alignment
                 }
                 catch (Exception ex)
                 {
+                    AlignmentPoints.Clear();
+                    foreach (var point in previousPoints)
+                        AlignmentPoints.Add(point);
+                    _oneStarAdjustment = previousAdjustment;
+                    _threeStarEnabled = previousThreeStarEnabled;
+                    try { SendToMatrix(); } catch { }
                     LogException(ex, true);
                 }
             }
