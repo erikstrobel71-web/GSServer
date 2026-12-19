@@ -56,6 +56,27 @@ jobs:
           dotnet vstest $testAssembly --TestAdapterPath:"packages\MSTest.TestAdapter.4.2.1\build\net462" --logger:"trx;LogFileName=alignment-tests.trx"
           if ($LASTEXITCODE -ne 0) { throw "Alignment regression tests failed." }
 
+      - name: Startup smoke test without mount hardware
+        if: matrix.configuration == 'Release'
+        shell: powershell
+        run: |
+          $exe = (Resolve-Path ".\\Builds\\Release\\GS.Server.exe").Path
+          $process = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -PassThru
+          try {
+            Start-Sleep -Seconds 8
+            $process.Refresh()
+            if ($process.HasExited) {
+              throw "GSServer exited during startup (exit code $($process.ExitCode))."
+            }
+            Write-Host "GSServer remained running after startup; no mount hardware is connected to this runner."
+          }
+          finally {
+            if (!$process.HasExited) {
+              Stop-Process -Id $process.Id -Force
+              Wait-Process -Id $process.Id -ErrorAction SilentlyContinue
+            }
+          }
+
       - name: Verify test results
         shell: powershell
         run: |
